@@ -29,15 +29,10 @@
     .post-body figure { margin: 2em 0; }
     .post-body figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); cursor: zoom-in; }
     .post-body figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
-    /* 목차 */
-    .post-body .toc { margin: 0 0 2.2em; padding-bottom: 1.6em; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
-    .post-body .toc-title { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--text); }
-    .post-body .toc a {
-      display: block; width: fit-content; padding: 3px 0; color: var(--muted);
-      text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px;
-    }
-    .post-body .toc a:hover { color: var(--text); text-decoration-color: var(--text); }
-    .post-body h2 { scroll-margin-top: 16px; }
+    /* TL;DR 박스 */
+    .post-body .tldr { margin: 0 0 2.2em; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--tag-bg); }
+    .post-body .tldr-title { margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
+    .post-body .tldr p:last-child { margin: 0; font-size: 15px; line-height: 1.7; }
     /* 용어 설명: 마우스를 올리거나 눌러서 본다 */
     .term { position: relative; cursor: help; border-bottom: 1px dashed var(--faint); }
     .term .tip {
@@ -82,14 +77,10 @@
         <h1>“이 지표 왜 이렇게 움직였어요?”</h1>
         <p class="subtitle">피드실 분석센터를 만든 이유</p>
         <div class="post-body">
-          <nav class="toc" aria-label="목차">
-            <p class="toc-title">목차</p>
-            <a href="#s1">봐야 할 지표가 많은 조직</a>
-            <a href="#s2">사람의 기억에 기대고 있었다</a>
-            <a href="#s3">같은 지표끼리 연결했다</a>
-            <a href="#s4">그러자 배포도 연결할 수 있었다</a>
-            <a href="#s5">이제 한 화면에서 시작한다</a>
-          </nav>
+          <aside class="tldr" aria-label="요약">
+            <p class="tldr-title">TL;DR</p>
+            <p>지표가 왜 움직였는지 한 화면에서 보려고, 흩어진 같은 지표를 하나로 묶고 그 위에 배포를 자동으로 연결했다.</p>
+          </aside>
           <p>“이 지표 왜 이렇게 움직였어요?” 피드실에서 자주 나오는 질문이다. 예전에는 이 질문에 답하려면 지표, 그날의 배포, 실험 결과를 각각 다른 곳에서 찾아야 했다. 숫자는 다 있는데, 서로 떨어져 있었다.</p>
           <p>그래서 지표를 보는 BI 툴을 새로 만들었다. 이름은 피드실 분석센터다. 더 화려한 차트를 그리려고 만든 게 아니다. 떨어져 있던 것들을 한 화면에 이으려고 만들었다.</p>
 
@@ -107,7 +98,7 @@
           <p>지금은 지표도, 동시에 도는 실험도 많아졌다. 한정된 홈피드 자리를 두고 서비스끼리 경쟁하니, 한 서비스의 실험이 다른 서비스의 지표를 움직이기도 한다. 더는 기억으로 메울 수 없게 됐다.</p>
 
           <h2 id="s3">같은 지표끼리 연결했다</h2>
-          <p>먼저 흩어진 같은 지표를 “이건 같은 지표”라고 묶어 둔 명부를 만들었다. 우리는 이걸 브릿지라고 부른다.</p>
+          <p>배포를 지표에 붙이려면, 먼저 실험지표와 전체 지표가 이어져 있어야 했다. 그래서 흩어진 같은 지표를 “이건 같은 지표”라고 묶어 둔 명부부터 만들었다. 우리는 이걸 브릿지라고 부른다.</p>
           <p>브릿지 하나는 대략 이렇게 생겼다. ‘홈피드에서 알바 게시글을 클릭한 수’라는 지표다.</p>
 <pre><code>- id: home_feed.jobs.click
   <span class="c"># 실험에서 보는 숫자</span>
@@ -119,8 +110,8 @@
     filter: { model: JobPost }</code></pre>
           <p><mark>이름도, 관리하는 곳도 다른 두 숫자가 <code>id</code> 하나 아래에 모인다.</mark> 실험지표는 1인당 값이고 전체 지표는 합계지만, 재는 대상은 같다. 한쪽 정의가 바뀌면 같이 고쳐야 할 다른 쪽이 바로 보인다.</p>
 
-          <h2 id="s4">그러자 배포도 연결할 수 있었다</h2>
-          <p>피드실의 배포는 대부분 실험을 거쳐 나간다. 그래서 배포할 때는 그 변경이 어떤 실험지표를 얼마나 움직였는지가 이미 나와 있다. 실험지표가 전체 지표와 이어졌으니, <mark>실험에서 어떤 지표를 통계적으로 의미 있게 움직인 배포를 그 지표의 차트 위에 자동으로 표시할 수 있게 됐다.</mark></p>
+          <h2 id="s4">그 위에 배포를 연결했다</h2>
+          <p>피드실의 배포는 대부분 실험을 거쳐 나간다. 그래서 배포할 때는 그 변경이 어떤 실험지표를 얼마나 움직였는지가 이미 나와 있다. 실험지표가 전체 지표와 이어졌으니, 이제 <mark>실험에서 어떤 지표를 통계적으로 의미 있게 움직인 배포를 그 지표의 차트 위에 자동으로 표시한다.</mark></p>
           <p>차트 하나를 펼치면 그 배포들의 목록이 실험에서의 변화량과 함께 나온다. 따로 문서를 찾아볼 필요가 없고, 관련 없는 배포가 섞이지도 않는다.</p>
           <div class="fig-row">
             <figure>
