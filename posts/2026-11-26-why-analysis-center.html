@@ -98,9 +98,9 @@
           <p>지표를 하나도 놓칠 수 없는 건 <span class="term" tabindex="0">플랫폼 조직의 특성<span class="tip" role="note"><b>플랫폼 조직</b>여러 서비스가 함께 쓰는 지면을 맡는 조직을 말한다. 프로덕트 하나를 맡는 조직은 다를지도 모른다. 가장 중요한 지표 하나, 흔히 말하는 북극성 지표를 정하고 그것을 끌어올리는 데 집중할 수 있기 때문이다. 플랫폼 조직은 여러 서비스의 지표가 한 지면에 함께 걸려 있어서, 하나만 보고 달리기 어렵다.</span></span>이라고 생각한다. 중요한 지표를 올리자고 덜 중요한 지표가 떨어지는 걸 그냥 둘 수는 없다. <mark>피드실이 찾아야 하는 건 한 지표의 최대치가 아니라, 여러 서비스가 함께 합의할 수 있는 균형점이다.</mark> 그 균형점을 찾으려면 지표를 전부 봐야 한다.</p>
 
           <h2 id="s2">사람의 기억에 기대고 있었다</h2>
-          <p>원래는 지표를 전사 지표 시스템인 <a href="https://medium.com/daangn/%EC%8B%A0%EB%A2%B0%ED%95%A0-%EC%88%98-%EC%9E%88%EB%8A%94-%EC%A7%80%ED%91%9C-%EB%A7%8C%EB%93%A4%EA%B8%B0-bbf39dc4a6b3" target="_blank" rel="noopener">KarrotMetrics</a>에 정의해 두고, BI 툴인 슈퍼셋에서 봤다. 그런데 보는 곳이 나뉘어 있어서, 두 가지가 서로 이어져 있지 않았다.</p>
+          <p>원래는 BI 툴로 슈퍼셋을 썼다. 전사 지표 시스템인 <a href="https://medium.com/daangn/%EC%8B%A0%EB%A2%B0%ED%95%A0-%EC%88%98-%EC%9E%88%EB%8A%94-%EC%A7%80%ED%91%9C-%EB%A7%8C%EB%93%A4%EA%B8%B0-bbf39dc4a6b3" target="_blank" rel="noopener">KarrotMetrics</a>에 정의해 둔 지표를 슈퍼셋에서 봤다. 그런데 슈퍼셋만으로는 다 볼 수 없었고, 이어져 있지 않은 곳이 두 군데 있었다.</p>
           <ul>
-            <li><strong>같은 지표의 두 숫자.</strong> 정의는 같은데, 목적에 따라 다른 숫자로 봤다. 전체 지표는 이렇게 슈퍼셋에서 봤고, 실험지표는 <a href="https://medium.com/daangn/100-%ED%8C%80%EC%9B%90%EC%9D%98-%EC%9D%98%EC%82%AC%EA%B2%B0%EC%A0%95%EC%97%90-%EC%98%81%ED%96%A5%EC%9D%84-%EC%A3%BC%EB%8A%94-data-scientist-decision-5c939e8a3ea9" target="_blank" rel="noopener">실험 플랫폼</a>에서 따로 관리했다.</li>
+            <li><strong>같은 지표의 두 숫자.</strong> 재는 대상은 같은데, 목적에 따라 다른 숫자로 봤다. 평소에 보는 전체 지표는 슈퍼셋에서 봤고, 실험의 영향을 보는 실험지표는 <a href="https://medium.com/daangn/100-%ED%8C%80%EC%9B%90%EC%9D%98-%EC%9D%98%EC%82%AC%EA%B2%B0%EC%A0%95%EC%97%90-%EC%98%81%ED%96%A5%EC%9D%84-%EC%A3%BC%EB%8A%94-data-scientist-decision-5c939e8a3ea9" target="_blank" rel="noopener">실험 플랫폼</a>에서 따로 관리했다.</li>
             <li><strong>지표와 배포.</strong> 지표마다 영향을 받는 배포가 다른데, 배포 기록은 지표와 떨어진 문서에 남겼다.</li>
           </ul>
           <p><mark>이어져 있지 않은 곳은 사람이 기억으로 메웠다.</mark> 어떤 숫자들이 같은 지표인지, 어떤 배포가 어느 지표를 움직였는지를 외우고 있어야 했다. 지표가 적고 배포의 맥락이 단순할 때는 그걸로 충분했다.</p>
@@ -118,7 +118,6 @@
     display_name: 홈 피드 아이템 클릭 수
     filter: { model: JobPost }</code></pre>
           <p><mark>이름도, 관리하는 곳도 다른 두 숫자가 <code>id</code> 하나 아래에 모인다.</mark> 실험지표는 1인당 값이고 전체 지표는 합계지만, 재는 대상은 같다. 한쪽 정의가 바뀌면 같이 고쳐야 할 다른 쪽이 바로 보인다.</p>
-          <p>차트도 이 명부에서 출발해서, 만들 때는 브릿지를 고르기만 하면 된다.</p>
 
           <h2 id="s4">그러자 배포도 연결할 수 있었다</h2>
           <p>피드실의 배포는 대부분 실험을 거쳐 나간다. 그래서 배포할 때는 그 변경이 어떤 실험지표를 얼마나 움직였는지가 이미 나와 있다. 실험지표가 전체 지표와 이어졌으니, <mark>실험에서 어떤 지표를 통계적으로 의미 있게 움직인 배포를 그 지표의 차트 위에 자동으로 표시할 수 있게 됐다.</mark></p>
