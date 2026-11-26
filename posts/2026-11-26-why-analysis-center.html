@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>지표가 많은데, 하나도 놓칠 수 없다면 · 랑초이</title>
+  <meta name="description" content="이제 ‘이 지표 왜 이렇게 움직였어요?’라는 질문을 받으면 한 화면에서 시작한다.">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="랑초이">
+  <meta property="og:title" content="지표가 많은데, 하나도 놓칠 수 없다면">
+  <meta property="og:description" content="이제 ‘이 지표 왜 이렇게 움직였어요?’라는 질문을 받으면 한 화면에서 시작한다.">
+  <meta property="og:url" content="https://rangchoi.github.io/posts/2026-11-26-why-analysis-center.html">
+  <meta property="og:image" content="https://rangchoi.github.io/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css?v=6">
+  <style>
+    /* 이 글에만 쓰는 코드 블록 · 이미지 캡션 */
+    .post-body pre {
+      margin: 1.5em 0; padding: 16px 18px; overflow-x: auto;
+      border: 1px solid var(--line); border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px; line-height: 1.7;
+    }
+    .post-body pre .c { color: var(--muted); }
+    .post-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+    .post-body figure { margin: 2em 0; }
+    .post-body figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); cursor: zoom-in; }
+    .post-body figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
+    /* 목차 */
+    .post-body .toc { margin: 0 0 2.2em; padding-bottom: 1.6em; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+    .post-body .toc-title { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--text); }
+    .post-body .toc a {
+      display: block; width: fit-content; padding: 3px 0; color: var(--muted);
+      text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px;
+    }
+    .post-body .toc a:hover { color: var(--text); text-decoration-color: var(--text); }
+    .post-body h2 { scroll-margin-top: 16px; }
+    /* 용어 설명: 마우스를 올리거나 눌러서 본다 */
+    .term { position: relative; cursor: help; border-bottom: 1px dashed var(--faint); }
+    .term .tip {
+      display: none; position: absolute; left: 0; top: calc(100% + 8px); z-index: 10;
+      width: min(340px, 78vw); padding: 14px 16px; box-sizing: border-box;
+      background: var(--bg); color: var(--text);
+      border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+      font-size: 14px; line-height: 1.65; font-weight: 400;
+    }
+    .term:hover .tip, .term:focus .tip, .term.open .tip { display: block; }
+    .term .tip b { display: block; margin-bottom: 4px; }
+    .term .tip .later { display: block; margin-top: 8px; color: var(--muted); }
+    /* 이미지 두 장을 나란히 */
+    .post-body .fig-row { display: grid; grid-template-columns: 1.959fr 1.082fr; gap: 16px; align-items: start; margin: 2em 0; }
+    .post-body .fig-row figure { margin: 0; }
+    .post-body .fig-row figcaption { font-size: 13px; }
+    @media (max-width: 560px) { .post-body .fig-row { grid-template-columns: 1fr; gap: 20px; } }
+    /* 이미지 클릭 확대 */
+    .zoom-overlay {
+      position: fixed; inset: 0; z-index: 100; overflow: auto;
+      background: rgba(0, 0, 0, 0.82); cursor: zoom-out;
+      display: flex; padding: 24px; box-sizing: border-box;
+    }
+    .zoom-overlay img { margin: auto; max-width: 100%; height: auto; border-radius: 8px; background: #fff; }
+    @media (max-width: 900px) { .zoom-overlay img { max-width: none; width: 1100px; } }
+  </style>
+  <script data-goatcounter="https://rangchoi.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="site-name" href="/"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle class="logo-eye" cx="8" cy="8.5" r="1.9"/><path class="logo-wink" d="M17.16 7.34 L14.85 8.60 L17.16 9.86"/><path class="logo-mouth" d="M7 13 H17 A5 5 0 0 1 7 13 Z"/><path class="logo-tooth" d="M13.3 13.4 H15.5 L14.5 15.6 Z"/></svg>랑초이</a>
+      <nav class="site-nav">
+        <a href="/writing/">글</a>
+        <a href="/about.html">소개</a>
+      </nav>
+    </header>
+
+    <main>
+      <article>
+        <div class="post-meta"><span class="tag work">일</span><time datetime="2026-11-26">2026년 11월 26일</time></div>
+        <h1>지표가 많은데, 하나도 놓칠 수 없다면</h1>
+        <p class="subtitle">피드실 분석센터를 만든 이유</p>
+        <div class="post-body">
+          <nav class="toc" aria-label="목차">
+            <p class="toc-title">목차</p>
+            <a href="#s1">봐야 할 지표가 많은 조직</a>
+            <a href="#s2">사람의 기억에 기대고 있었다</a>
+            <a href="#s3">같은 지표끼리 연결했다</a>
+            <a href="#s4">그러자 배포도 연결할 수 있었다</a>
+            <a href="#s5">이제 한 화면에서 시작한다</a>
+          </nav>
+          <p>“이 지표 왜 이렇게 움직였어요?” 피드실에서 자주 나오는 질문이다. 예전에는 이 질문에 답하려면 지표, 그날의 배포, 실험 결과를 각각 다른 곳에서 찾아야 했다. 숫자는 다 있는데, 서로 떨어져 있었다.</p>
+          <p>그래서 지표를 보는 BI 툴을 새로 만들었다. 이름은 피드실 분석센터다. 더 화려한 차트를 그리려고 만든 게 아니다. 떨어져 있던 것들을 한 화면에 이으려고 만들었다.</p>
+
+          <h2 id="s1">봐야 할 지표가 많은 조직</h2>
+          <p>피드실에는 봐야 할 지표가 많고, 덜 중요하다고 안 볼 수 있는 지표는 없다. 홈피드는 중고거래, 알바, 모임 같은 여러 서비스에 자리를 내어주는 지면이기 때문이다. 전체에서 차지하는 비중이 작은 서비스라도, 그 서비스 입장에서는 홈피드에서 이어지는 유입이 크다.</p>
+          <p>여기에 <span class="term" tabindex="0">홀드아웃<span class="tip" role="note"><b>홀드아웃</b>새 변경을 적용하지 않고 예전 상태 그대로 남겨 두는 소수의 유저 그룹이다. 나머지 유저에게는 실험에서 효과가 확인된 변경이 계속 배포된다. 시간이 지난 뒤 두 그룹을 비교하면, 그동안 배포한 변경을 모두 합친 효과가 보인다. 실험 하나는 보통 1~2주의 효과만 보기 때문에, 이런 누적 효과와 장기 효과는 홀드아웃으로 본다.<span class="later">자세한 이야기는 다른 글에서 따로 쓰려고 한다.</span></span></span>도 있다. 일부 유저를 예전 상태로 남겨 두고 나머지와 비교해서, 여러 배포가 쌓인 장기 영향을 보는 방법이다. 평소에 보는 총량 지표에 더해 이 비교도 봐야 한다.</p>
+          <p>지표를 하나도 놓칠 수 없는 건 <span class="term" tabindex="0">플랫폼 조직의 특성<span class="tip" role="note"><b>플랫폼 조직</b>여러 서비스가 함께 쓰는 지면을 맡는 조직을 말한다. 프로덕트 하나를 맡는 조직은 다를지도 모른다. 가장 중요한 지표 하나, 흔히 말하는 북극성 지표를 정하고 그것을 끌어올리는 데 집중할 수 있기 때문이다. 플랫폼 조직은 여러 서비스의 지표가 한 지면에 함께 걸려 있어서, 하나만 보고 달리기 어렵다.</span></span>이라고 생각한다. 중요한 지표를 올리자고 덜 중요한 지표가 떨어지는 걸 그냥 둘 수는 없다. <mark>피드실이 찾아야 하는 건 한 지표의 최대치가 아니라, 여러 서비스가 함께 합의할 수 있는 균형점이다.</mark> 그 균형점을 찾으려면 지표를 전부 봐야 한다.</p>
+
+          <h2 id="s2">사람의 기억에 기대고 있었다</h2>
+          <p>원래는 이랬다. 지표 정의는 전사 지표 시스템인 <a href="https://medium.com/daangn/%EC%8B%A0%EB%A2%B0%ED%95%A0-%EC%88%98-%EC%9E%88%EB%8A%94-%EC%A7%80%ED%91%9C-%EB%A7%8C%EB%93%A4%EA%B8%B0-bbf39dc4a6b3" target="_blank" rel="noopener">KarrotMetrics</a>에 해 두고, BI 툴인 슈퍼셋에서 차트마다 쿼리를 써서 그 지표를 끌어와 보여 줬다. 이 방식에서는 세 가지가 서로 이어져 있지 않았다.</p>
+          <ul>
+            <li><strong>같은 지표의 세 숫자.</strong> 같은 지표를 평소에 보는 총량 지표, 실험에서 보는 실험지표, 장기 영향을 보는 홀드아웃 지표로 따로 관리했다.</li>
+            <li><strong>정의와 차트.</strong> 차트마다 쿼리에 지표의 조건을 다시 적어 썼기 때문에, 정의를 바꾸면 여러 차트가 저마다 따로 영향을 받았다.</li>
+            <li><strong>지표와 배포.</strong> 지표마다 영향을 받는 배포가 다른데, 배포 기록은 지표와 떨어진 문서에 남겼다.</li>
+          </ul>
+          <p><mark>이어져 있지 않은 곳은 사람이 기억으로 메웠다.</mark> 어떤 숫자들이 같은 지표인지, 정의를 바꾸면 어느 차트를 고쳐야 하는지, 어떤 배포가 어느 지표를 움직였는지를 외우고 있어야 했다. 지표가 적고 배포의 맥락이 단순할 때는 그걸로 충분했다.</p>
+          <p>지금은 지표도, 동시에 도는 실험도 많아졌다. 한정된 홈피드 자리를 두고 서비스끼리 경쟁하니, 한 서비스의 실험이 다른 서비스의 지표를 움직이기도 한다. 더는 기억으로 메울 수 없게 됐다.</p>
+
+          <h2 id="s3">같은 지표끼리 연결했다</h2>
+          <p>먼저 흩어진 같은 지표를 “이건 같은 지표”라고 묶어 둔 명부를 만들었다. 우리는 이걸 브릿지라고 부른다.</p>
+          <p>브릿지 하나는 대략 이렇게 생겼다. ‘홈피드에서 알바 게시글을 클릭한 수’라는 지표다.</p>
+<pre><code>- id: home_feed.jobs.click
+  <span class="c"># 실험에서 보는 숫자</span>
+  experiment_metrics:
+    title: 1인당 홈 피드 알바 게시글 클릭 수
+  <span class="c"># 평소에 보는 숫자</span>
+  karrotmetrics:
+    display_name: 홈 피드 아이템 클릭 수
+    filter: { model: JobPost }
+  <span class="c"># 장기 영향을 보는 숫자</span>
+  holdout_karrotmetrics:
+    display_name: 홈 피드 홀드아웃 실험 유저들의 홈 피드 클릭 수
+    filter: { model: JobPost }</code></pre>
+          <p><mark>이름도, 관리하는 곳도 다른 세 숫자가 <code>id</code> 하나 아래에 모인다.</mark> 실험지표는 1인당 값이고 총량 지표는 합계지만, 재는 대상은 같다. 한쪽 정의가 바뀌면 같이 고쳐야 할 나머지 둘이 바로 보인다.</p>
+          <p>차트도 이 명부에서 출발한다. 차트를 만들 때는 브릿지를 고르기만 하고, 쿼리는 분석센터가 만든다. 조건을 차트마다 다시 적지 않으니, 브릿지를 고치면 그 지표를 쓰는 모든 차트에 똑같이 반영된다.</p>
+
+          <h2 id="s4">그러자 배포도 연결할 수 있었다</h2>
+          <p>피드실의 배포는 대부분 실험을 거쳐 나간다. 그래서 배포할 때는 그 변경이 어떤 실험지표를 얼마나 움직였는지가 이미 나와 있다. 실험지표가 총량 지표와 이어졌으니, <mark>실험에서 어떤 지표를 통계적으로 의미 있게 움직인 배포를 그 지표의 차트 위에 자동으로 표시할 수 있게 됐다.</mark></p>
+          <p>차트 하나를 펼치면 그 배포들의 목록이 실험에서의 변화량과 함께 나온다. 따로 문서를 찾아볼 필요가 없고, 관련 없는 배포가 섞이지도 않는다.</p>
+          <div class="fig-row">
+            <figure>
+              <img src="/images/2026-11-26/dashboard-overview.png" alt="홈피드 주요 지표 대시보드. 차트마다 관련된 배포가 세로 점선으로 표시돼 있다." width="2000" height="1021" loading="lazy">
+              <figcaption><strong>① 분석센터의 화면.</strong> 차트마다 세로선의 위치와 개수가 다르다. 그 차트의 지표를 의미 있게 움직인 배포만 표시되기 때문이다.</figcaption>
+            </figure>
+            <figure>
+              <img src="/images/2026-11-26/chart-deploys.png" alt="클릭수 차트 하나를 펼친 화면. 차트 아래에 그 지표에 유의한 변화를 준 배포 목록이 표로 나온다." width="1906" height="1762" loading="lazy">
+              <figcaption><strong>② 차트 하나를 펼치면.</strong> “왜 이렇게 움직였어요?”의 답을 차트 바로 아래에서부터 찾아본다.</figcaption>
+            </figure>
+          </div>
+
+          <h2 id="s5">이제 한 화면에서 시작한다</h2>
+          <p>지표가 많을수록 중요한 건 하나하나를 잘 그리는 일보다, 서로를 이어 두는 일이었다. 사람이 기억하던 연결은 명부가 대신 기억한다. 모두가 같은 화면을 보니, 균형점을 찾는 이야기도 같은 인식에서 시작할 수 있다.</p>
+          <p>지표가 많고, 하나도 놓칠 수 없다는 조건은 바뀌지 않았다. 달라진 건 하나다. <mark>이제 “이 지표 왜 이렇게 움직였어요?”라는 질문을 받으면 한 화면에서 시작한다.</mark></p>
+          <p>이런 게 분석가의 일이다. 사람의 기억 속에 있던 것을 꺼내 자산으로 남긴다. 누구든 찾아다니지 않고 바로 볼 수 있게, 그리고 같은 숫자를 같은 뜻으로 해석할 수 있게 만든다.</p>
+          <p>그리고 지금은 그런 도구를 직접 만들 수 있는 때다. 무엇이 필요한지가 분명하다면, 팀에 꼭 맞는 BI 툴도 AI와 함께 만들 수 있다. 분석센터도 클로드와 함께 만들었다.</p>
+        </div>
+      </article>
+      <nav class="post-nav"><a href="/writing/">← 전체 글 보기</a></nav>
+    </main>
+
+    <footer class="site-footer">© 2026 랑초이 · <a href="mailto:rangchoi337@naver.com">rangchoi337@naver.com</a></footer>
+  </div>
+  <script>
+    // 용어 설명: 눌러서도 열리게 하고, 화면 밖으로 나가지 않게 위치를 맞춘다
+    (function () {
+      document.querySelectorAll('.term').forEach(function (term) {
+        var tip = term.querySelector('.tip');
+        function place() {
+          tip.style.left = '0px';
+          var r = tip.getBoundingClientRect(), pad = 12;
+          if (!r.width) return;
+          if (r.right > window.innerWidth - pad) tip.style.left = (window.innerWidth - pad - r.right) + 'px';
+          r = tip.getBoundingClientRect();
+          if (r.left < pad) tip.style.left = (parseFloat(tip.style.left) + pad - r.left) + 'px';
+        }
+        term.addEventListener('mouseenter', place);
+        term.addEventListener('focus', place);
+        term.addEventListener('click', function (e) { e.stopPropagation(); term.classList.toggle('open'); place(); });
+        document.addEventListener('click', function () { term.classList.remove('open'); });
+      });
+    })();
+    // 이미지 클릭 확대: 다시 클릭하거나 Esc 로 닫는다
+    (function () {
+      var overlay = null;
+      function close() { if (overlay) { overlay.remove(); overlay = null; document.body.style.overflow = ''; } }
+      document.querySelectorAll('.post-body figure img').forEach(function (img) {
+        img.addEventListener('click', function () {
+          overlay = document.createElement('div');
+          overlay.className = 'zoom-overlay';
+          var big = document.createElement('img');
+          big.src = img.src; big.alt = img.alt;
+          overlay.appendChild(big);
+          overlay.addEventListener('click', close);
+          document.body.appendChild(overlay);
+          document.body.style.overflow = 'hidden';
+        });
+      });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    })();
+  </script>
+</body>
+</html>
