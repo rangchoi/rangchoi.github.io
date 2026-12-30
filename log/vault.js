@@ -1,6 +1,7 @@
-// 이 기기에 남는 것(토큰, 사본, 보낼 기록, 쓰던 글)은 모두 비밀번호로 암호화해 IndexedDB에 둔다.
+// 이 기기에 남는 것(토큰, 사본, 보낼 기록, 쓰던 글)은 IndexedDB에 둔다.
+// 키도 같은 곳에 있어 앱을 열면 바로 풀린다. 이 기기를 쓰는 사람을 막아 주지는 못한다.
 
-const ROUNDS = 600000;
+const ROUNDS = 600000; // 비밀번호를 쓰던 때의 값. 그때 연결한 기기를 옮길 때만 쓴다
 
 const opened = new Promise((resolve, reject) => {
   const req = indexedDB.open('rangchoi-log', 1);
@@ -58,19 +59,33 @@ class Vault {
   }
 }
 
-export async function createVault(password, token) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const vault = new Vault(await deriveKey(password, salt));
+export async function createVault(token) {
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const vault = new Vault(key);
   const sealed = await vault.seal(token);
   await run('kv', 'readwrite', tx => {
-    tx.objectStore('kv').put(salt, 'salt');
+    tx.objectStore('kv').put(key, 'key');
     tx.objectStore('kv').put(sealed, 'token');
   });
   return vault;
 }
 
-// 비밀번호가 틀리면 OperationError가 난다
-export async function openVault(password) {
-  const vault = new Vault(await deriveKey(password, await kvGet('salt')));
+// 연결된 적이 없으면 null
+export async function openVault() {
+  const key = await kvGet('key');
+  if (!key) return null;
+  const vault = new Vault(key);
   return { vault, token: await vault.get('token') };
+}
+
+// 비밀번호로 잠겨 있던 기기를 한 번만 풀어 준다. 틀리면 OperationError가 난다
+export async function migrateVault(password) {
+  const key = await deriveKey(password, await kvGet('salt'));
+  const vault = new Vault(key);
+  const token = await vault.get('token');
+  await run('kv', 'readwrite', tx => {
+    tx.objectStore('kv').put(key, 'key');
+    tx.objectStore('kv').delete('salt');
+  });
+  return { vault, token };
 }

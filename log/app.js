@@ -1,8 +1,7 @@
 import { GitHubStore, ApiError, applyOps, monthOf } from './store.js';
-import { createVault, openVault, kvGet, queueCount, queueRemove, wipe } from './vault.js';
+import { createVault, openVault, migrateVault, kvGet, queueCount, queueRemove, wipe } from './vault.js';
 
 const REPO = 'rangchoi/log-data';
-const LOCK_AFTER = 10 * 60 * 1000;
 const PAGE = 50;
 const TOKEN = /(https?:\/\/[^\s<>"]+)|#([\p{L}\p{N}_]+)/gu;
 
@@ -25,12 +24,21 @@ function show(name) {
 }
 
 async function start() {
+  let old;
+  try { old = await kvGet('salt'); }
+  catch {
+    show('setup');
+    $('setup-msg').textContent = '이 브라우저에는 저장할 수 없어요. 시크릿 모드라면 일반 창에서 열어 주세요.';
+    return;
+  }
+  if (old) { show('unlock'); $('unlock-pw').focus(); return; }
   try {
-    if (await kvGet('salt')) { show('unlock'); $('unlock-pw').focus(); }
+    const found = await openVault();
+    if (found) await enter(found.vault, found.token);
     else show('setup');
   } catch {
     show('setup');
-    $('setup-msg').textContent = '이 브라우저에는 저장할 수 없어요. 시크릿 모드라면 일반 창에서 열어 주세요.';
+    $('setup-msg').textContent = '이 기기에 저장된 내용을 열지 못했어요. 앱을 닫았다가 다시 열어 주세요.';
   }
 }
 
@@ -53,16 +61,6 @@ async function enter(vault, token) {
   sync();
 }
 
-async function lock() {
-  if (!session) return;
-  await saveDraft().catch(() => {});
-  session = null;
-  $('list').replaceChildren();
-  $('tags').replaceChildren();
-  $('text').value = $('search').value = '';
-  show('unlock');
-}
-
 async function disconnect() {
   const n = await queueCount();
   const warning = n ? `아직 GitHub에 저장되지 않은 변경 ${n}개가 사라져요.\n` : '';
@@ -72,7 +70,7 @@ async function disconnect() {
   location.reload();
 }
 
-/* ---------- 처음 연결, 잠금 해제 ---------- */
+/* ---------- 처음 연결, 비밀번호를 쓰던 기기 옮기기 ---------- */
 
 async function checkedStore(token) {
   if (!token.startsWith('github_pat_')) throw new Error('github_pat_로 시작하는 fine-grained 토큰을 넣어 주세요.');
@@ -105,12 +103,10 @@ async function submit(form, msg, task) {
 $('setup-form').onsubmit = event => {
   event.preventDefault();
   submit(event.target, $('setup-msg'), async () => {
-    const token = $('token').value.trim(), pw = $('new-pw').value;
-    if (pw.length < 8) throw new Error('비밀번호는 8자 이상으로 정해 주세요.');
-    if (pw !== $('new-pw2').value) throw new Error('비밀번호 두 개가 서로 달라요.');
+    const token = $('token').value.trim();
     await checkedStore(token);
     navigator.storage?.persist?.();
-    await enter(await createVault(pw, token), token);
+    await enter(await createVault(token), token);
   });
 };
 
@@ -130,13 +126,12 @@ $('renew').onsubmit = event => {
 $('unlock-form').onsubmit = event => {
   event.preventDefault();
   submit(event.target, $('unlock-msg'), async () => {
-    const { vault, token } = await openVault($('unlock-pw').value);
+    const { vault, token } = await migrateVault($('unlock-pw').value);
     await enter(vault, token);
   });
 };
 
 $('forgot').onclick = $('disconnect').onclick = disconnect;
-$('lock').onclick = lock;
 
 /* ---------- 동기화 ---------- */
 
@@ -375,14 +370,8 @@ function render(force = false) {
 
 /* ---------- 앱이 가려지거나 돌아올 때 ---------- */
 
-let hiddenAt = 0, lockTimer;
 document.addEventListener('visibilitychange', () => {
-  clearTimeout(lockTimer);
-  if (document.hidden) {
-    hiddenAt = Date.now();
-    saveDraft().catch(() => {});
-    lockTimer = setTimeout(lock, LOCK_AFTER);
-  } else if (hiddenAt && Date.now() - hiddenAt >= LOCK_AFTER) lock();
+  if (document.hidden) saveDraft().catch(() => {});
   else sync();
 });
 window.addEventListener('online', sync);

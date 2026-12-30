@@ -21,7 +21,6 @@
     <header>
       <h1>기록</h1>
       <div id="menu" hidden>
-        <button type="button" id="lock">잠그기</button>
         <button type="button" id="disconnect">연결 해제</button>
       </div>
     </header>
@@ -32,16 +31,14 @@
       <form id="setup-form" class="stack">
         <label for="token">GitHub 토큰</label>
         <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" required>
-        <label for="new-pw">이 기기에서 쓸 비밀번호 (8자 이상)</label>
-        <input id="new-pw" type="password" autocomplete="new-password" required>
-        <label for="new-pw2">비밀번호 한 번 더</label>
-        <input id="new-pw2" type="password" autocomplete="new-password" required>
         <button class="primary">연결하기</button>
         <p id="setup-msg" class="msg" role="status"></p>
       </form>
     </section>
 
     <section id="unlock" hidden>
+      <h2>비밀번호가 없어졌어요</h2>
+      <p class="muted">마지막으로 한 번만 입력하면, 다음부터는 바로 열려요.</p>
       <form id="unlock-form" class="stack">
         <label for="unlock-pw">비밀번호</label>
         <input id="unlock-pw" type="password" autocomplete="current-password" required>
