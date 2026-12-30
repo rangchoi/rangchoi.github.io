@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>기록</title>
+  <meta name="apple-mobile-web-app-title" content="기록">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141414">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>기록</h1>
+      <div id="menu" hidden>
+        <button type="button" id="lock">잠그기</button>
+        <button type="button" id="disconnect">연결 해제</button>
+      </div>
+    </header>
+
+    <section id="setup" hidden>
+      <h2>이 기기 연결하기</h2>
+      <p class="muted">폰이라면 먼저 홈 화면에 추가한 뒤, 추가된 앱을 열어 연결해 주세요.</p>
+      <form id="setup-form" class="stack">
+        <label for="token">GitHub 토큰</label>
+        <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" required>
+        <label for="new-pw">이 기기에서 쓸 비밀번호 (8자 이상)</label>
+        <input id="new-pw" type="password" autocomplete="new-password" required>
+        <label for="new-pw2">비밀번호 한 번 더</label>
+        <input id="new-pw2" type="password" autocomplete="new-password" required>
+        <button class="primary">연결하기</button>
+        <p id="setup-msg" class="msg" role="status"></p>
+      </form>
+    </section>
+
+    <section id="unlock" hidden>
+      <form id="unlock-form" class="stack">
+        <label for="unlock-pw">비밀번호</label>
+        <input id="unlock-pw" type="password" autocomplete="current-password" required>
+        <button class="primary">열기</button>
+        <p id="unlock-msg" class="msg" role="status"></p>
+      </form>
+      <button type="button" id="forgot" class="quiet">비밀번호를 잊었어요</button>
+    </section>
+
+    <main id="main" hidden>
+      <form id="compose">
+        <textarea id="text" rows="3" aria-label="새 기록" placeholder="지금 무슨 생각을 하고 있나요? #태그도 붙일 수 있어요"></textarea>
+        <div class="actions">
+          <span id="status" role="status"></span>
+          <button type="submit" class="primary">남기기</button>
+        </div>
+      </form>
+      <form id="renew" class="stack" hidden>
+        <label for="new-token">새 GitHub 토큰</label>
+        <input id="new-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" required>
+        <button class="primary">토큰 바꾸기</button>
+        <p id="renew-msg" class="msg" role="status"></p>
+      </form>
+      <input id="search" type="search" aria-label="기록 검색" placeholder="검색" autocomplete="off">
+      <div id="tags" role="group" aria-label="태그로 거르기"></div>
+      <div id="list"></div>
+      <p id="empty" class="muted" hidden></p>
+      <button type="button" id="more" class="quiet" hidden>더 보기</button>
+    </main>
+  </div>
+</body>
+</html>
