@@ -62,6 +62,15 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .chips button { background: var(--soft); font-size: var(--f14); min-height: 36px; }
 .chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* 가로 폭을 똑같이 나눠 채우는 버튼들 */
+.memos, .quarters, .thirds { display: grid; }
+.memos { grid-template-columns: repeat(8, 1fr); }
+.quarters { grid-template-columns: repeat(4, 1fr); }
+.thirds { grid-template-columns: repeat(3, 1fr); }
+.memos button, .quarters button, .thirds button { padding: 0; }
+@media (max-width: 600px) { .memos { grid-template-columns: repeat(4, 1fr); } }
+#memos { margin-top: 12px; }
+#note-filters button:nth-child(-n+2) { grid-column: span 2; }
 
 #list h2 { margin: 36px 0 4px; font-size: var(--f15); font-weight: 600; }
 #list ul { list-style: none; margin: 0; padding: 0; }
@@ -182,12 +191,3 @@ strong { font-weight: 700; }
 .editor textarea { margin-top: 8px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-.memos { display: grid; grid-template-columns: repeat(8, 1fr); }
-.memos button { padding: 0; }
-@media (max-width: 600px) { .memos { grid-template-columns: repeat(4, 1fr); } }
-
-.quarters { display: grid; grid-template-columns: repeat(4, 1fr); }
-.thirds { display: grid; grid-template-columns: repeat(3, 1fr); }
-.quarters button, .thirds button { padding: 0; }
-#note-filters button:nth-child(-n+2) { grid-column: span 2; }
-#memos { margin-top: 12px; }

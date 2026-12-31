@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="app.js?v=24"></script>
 </head>
 <body>
   <div class="wrap">
@@ -89,6 +89,7 @@
         </div>
         <div class="actions">
           <input id="date" type="date" aria-label="기록할 날짜">
+          <button type="button" id="to-today" class="quiet" hidden>오늘로</button>
           <span id="status" role="status"></span>
           <button type="submit" id="save" class="primary">남기기</button>
         </div>

@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=23';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=23';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=24';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=24';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -100,7 +100,7 @@ async function enter(vault, token) {
   session = s;
   $('search').value = '';
   setFilters([], false);
-  $('date').value = $('date').max = today();
+  setToday();
   setPhoto(null);
   limit = PAGE;
   $('renew').hidden = true;
@@ -147,7 +147,7 @@ function explain(e) {
     if (e.status === 403 || e.status === 404) return `토큰에 ${REPO} 저장소의 Contents 읽기·쓰기 권한이 있는지 확인해 주세요.`;
     return `GitHub 오류예요. (${e.status})`;
   }
-  if (e instanceof TypeError) return '인터넷에 연결되지 않았어요.';
+  if (e instanceof TypeError || e.name === 'TimeoutError') return '인터넷에 연결되지 않았어요.';
   return e.message;
 }
 
@@ -278,6 +278,22 @@ function nowLocal() {
 
 const today = () => nowLocal().slice(0, 10);
 
+// 앱을 켜 둔 채 자정이 지나면, 오늘로 두었던 날짜도 새 오늘로 넘긴다
+let lastToday = '';
+function setToday() {
+  lastToday = $('date').value = $('date').max = today();
+  $('to-today').hidden = true;
+}
+function rollDay() {
+  const now = today();
+  if (!session || now === lastToday) return;
+  $('date').max = now;
+  const kept = $('date').value && $('date').value !== lastToday; // 직접 고른 지난 날짜
+  if (kept) lastToday = now;
+  else if (!openNote?.text.trim()) setToday(); // 쓰던 루틴 메모가 있으면 다 쓸 때까지 그날에 둔다
+  render();
+}
+
 // 고른 날짜로 남긴다. 지난 날짜면 실제로 쓴 시각을 written에 따로 둔다
 function stamp() {
   const now = nowLocal(), day = $('date').value || now.slice(0, 10);
@@ -297,8 +313,10 @@ let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
   if (!session || kind === 'routine' || saving) return;
+  rollDay();
   if (kind === 'control') { saveControl(); return; }
   const chosen = kind, kinds = tabOf(kind) === 'memo' ? picks : [kind], text = $('text').value.trim();
+  const when = stamp(); // 기다리는 사이 날짜가 바뀌어도 누른 때의 날짜로 남긴다
   saving = true;
   try {
     // 고른 사진이 준비되기 전에 눌러도 사진이 빠지지 않게 기다린다
@@ -308,7 +326,7 @@ $('compose').onsubmit = async event => {
       if (chosen === 'photo') $('photo-msg').textContent = '한 줄이나 사진 중 하나는 있어야 해요.';
       return;
     }
-    const entry = { id: crypto.randomUUID(), ...stamp(), ...(chosen !== 'memo' && kindFields(kinds)), text };
+    const entry = { id: crypto.randomUUID(), ...when, ...(chosen !== 'memo' && kindFields(kinds)), text };
     const op = { type: 'put', month: monthOf(entry), entry };
     if (photo) {
       op.photo = entry.photo = `photos/${entry.created.slice(0, 4)}/${entry.id}.jpg`;
@@ -320,7 +338,7 @@ $('compose').onsubmit = async event => {
     if (tab !== tabOf(kind)) texts[tab] = ''; // 저장하는 사이 다른 탭으로 옮겼다
     else if ($('text').value.trim() === text) $('text').value = '';
     if (picked === photo) setPhoto(null);
-    $('date').value = $('date').max = today();
+    setToday();
     fit($('text'));
     saveDraft().catch(() => {});
   } catch {
@@ -422,6 +440,7 @@ function setKind(next) {
     setFilters([], false);
     noteFilter = {};
     limit = PAGE;
+    setToday(); // 다른 탭에서 고른 지난 날짜가 따라오지 않게 한다
   }
   kind = next;
   const memo = MEMOS.includes(kind);
@@ -488,7 +507,8 @@ $('photo').onchange = event => {
   preparing = job;
 };
 
-$('date').onchange = () => render(true);
+$('date').onchange = () => { $('to-today').hidden = !$('date').value || $('date').value === today(); render(true); };
+$('to-today').onclick = () => { setToday(); render(true); };
 
 /* ---------- 루틴 ---------- */
 
@@ -657,7 +677,7 @@ async function saveControl() {
     await change({ type: 'put', month: monthOf(entry), entry });
     // 저장하는 사이 더 적은 글은 지우지 않는다
     if (JSON.stringify(written(draft)) === JSON.stringify(note)) control = { area: note.area };
-    $('date').value = $('date').max = today();
+    setToday();
     if (kind === 'control') drawControl();
     saveDraft().catch(() => {});
   } catch {
@@ -720,10 +740,7 @@ function controlItem(entry, waiting, searching) {
   }
 
   const edit = value => () => {
-    if (session.edit && !confirm('고치던 내용이 있어요. 지우고 이 노트를 열까요?')) return;
-    session.edit = { id: entry.id, ...value };
-    draftSoon();
-    render(true);
+    if (!startEdit(entry.id, value)) return;
     document.querySelector('.editor').scrollIntoView({ block: 'nearest' });
   };
   const buttons = el('div', { className: 'card-actions' },
@@ -822,6 +839,19 @@ function inline(text) {
 }
 const body = text => el('p', { className: 'text' }, ...inline(text));
 
+// 다른 기록을 고치려고 할 때, 고치던 글이 있으면 먼저 묻는다
+function startEdit(id, value) {
+  if (session.edit && session.edit.id !== id) {
+    const { id: old, from, ...now } = session.edit;
+    const alive = entries().some(e => e.id === old);
+    if (alive && JSON.stringify(now) !== from && !confirm('고치던 글이 있어요. 지우고 이 기록을 고칠까요?')) return false;
+  }
+  session.edit = { id, from: JSON.stringify(value), ...value };
+  draftSoon();
+  render(true);
+  return true;
+}
+
 function editor(entry) {
   const area = el('textarea', { value: session.edit.text, ariaLabel: '기록 고치기' });
   const fixed = kindOf(entry) === 'photo';
@@ -909,7 +939,7 @@ function weekSection(monday, entries, words) {
     const [score, , word] = SCORES.find(([x]) => x === scoreOf(byDay.get(d), name)) || [0, '', '아직'];
     return el('td', {}, el('button', {
       type: 'button', className: `cell s${score}`, disabled: d > now, title: word, ariaLabel: `${shortDay(d)} ${name} ${word}`,
-      onclick: () => { $('date').value = d; editingRoutines = false; render(true); scrollTo({ top: 0 }); },
+      onclick: () => { $('date').value = d; editingRoutines = false; $('date').onchange(); scrollTo({ top: 0 }); },
     }));
   })));
 
@@ -955,8 +985,7 @@ function item(entry, waiting) {
   if (waiting) meta.append(el('span', { textContent: '저장 대기' }));
   meta.append(
     el('button', { type: 'button', textContent: '수정', onclick: () => {
-      session.edit = { id: entry.id, text: entry.text };
-      render(true);
+      if (!startEdit(entry.id, { text: entry.text })) return;
       const area = document.querySelector('.editor textarea');
       area.focus();
       area.setSelectionRange(area.value.length, area.value.length);
@@ -1012,7 +1041,7 @@ function render(force = false) {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveDraft().catch(() => {});
-  else { sync(); checkUpdate(); }
+  else { rollDay(); sync(); checkUpdate(); }
 });
 window.addEventListener('online', sync);
 
@@ -1026,6 +1055,12 @@ async function checkUpdate() {
   } catch { /* 인터넷이 없으면 다음에 본다 */ }
 }
 setInterval(() => { if (!document.hidden) checkUpdate(); }, 10 * 60 * 1000);
+// 저장하지 못한 기록이 있으면 1분마다 다시 보낸다. 토큰을 바꿔야 할 때는 기다린다
+setInterval(() => {
+  if (document.hidden || !session) return;
+  rollDay();
+  if (session.queue.length && $('renew').hidden) sync();
+}, 60 * 1000);
 $('update').onclick = async () => {
   await saveDraft().catch(() => {});
   location.reload();

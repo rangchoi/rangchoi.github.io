@@ -79,6 +79,7 @@ export class GitHubStore {
         'X-GitHub-Api-Version': '2022-11-28',
       },
       body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout?.(60000), // 연결이 멈춘 채 끝없이 기다리지 않는다
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
