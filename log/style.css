@@ -91,7 +91,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 #more { margin-top: 16px; }
 
 /* 종류 고르기 */
-#tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+#tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
 #tabs button { padding: 0; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 #tabs button[aria-pressed="true"] { color: var(--text); font-weight: 600; border-color: var(--accent); }
 #text { margin-top: 12px; }
@@ -131,6 +131,25 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 #routine-list .notes, .note-form { padding-left: 12px; }
 .note-form { padding-bottom: 12px; }
 .note-form .one-line { min-height: 48px; }
+
+/* 통제 노트 */
+#motto { display: block; width: 100%; min-height: 48px; margin-top: 12px; padding: 8px 0; color: var(--text); font-size: 17px; font-weight: 600; line-height: 1.6; text-align: left; white-space: pre-wrap; }
+#motto.none { color: var(--muted); font-size: 15px; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+#motto-form { margin-top: 12px; }
+.field { display: block; margin-top: 16px; font-size: 15px; font-weight: 600; }
+.field textarea { min-height: 80px; margin-top: 6px; font-size: 17px; font-weight: 400; }
+.part { margin-top: 12px; }
+.part h3 { display: flex; gap: 8px; align-items: baseline; margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.part h3 .muted { font-weight: 400; font-size: 14px; }
+.after { padding-top: 12px; border-top: 1px dashed var(--line); }
+.brief { margin-top: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 12px; }
+.card-actions button { font-size: 14px; }
+.card-actions button:not(.primary):first-child { margin-left: -12px; }
+.card-actions .fold { margin-left: auto; margin-right: -12px; }
+.kind.work { --h: 215; --s: 75%; }
+.kind.life { --h: 145; --s: 50%; }
+.kind.people { --h: 338; --s: 70%; }
 
 /* 주간 표 */
 .week h2 { display: flex; gap: 8px; align-items: baseline; }

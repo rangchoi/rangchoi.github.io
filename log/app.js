@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=16';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=16';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=17';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=17';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -16,11 +16,18 @@ const KINDS = {
   praise: { label: '칭찬', hint: '오늘 나를 칭찬해 주고 싶은 일은 무엇인가요?' },
   regret: { label: '아쉬움', hint: '무엇이 아쉬웠나요? 다음엔 어떻게 해보고 싶나요?' },
   routine: { label: '루틴' },
+  control: { label: '통제 노트' },
   photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
 };
 const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
 const SCORES = [[3, '초록', '잘함'], [2, '노랑', '보통'], [1, '빨강', '못함']];
-const TABS = ['memo', 'routine', 'photo'];
+// 통제 노트: 상황(text)과 두 칸을 적고, 나중에 after에 어떻게 됐는지 남긴다
+const AREAS = [['work', '일'], ['life', '삶'], ['people', '관계'], ['etc', '기타']];
+const FIELDS = [['text', '상황/배경/감정', '무슨 일이 있었는지'], ['cannot', '통제할 수 없는 것', '한 줄에 하나씩'], ['can', '통제할 수 있는 것', '한 줄에 하나씩']];
+const RESULTS = [['done', '실행했어요'], ['part', '부분적으로'], ['not', '못 했어요']];
+const STATES = [['need', '후속 기록 필요'], ['had', '후속 기록 완료']];
+const nameOf = (pairs, key) => pairs.find(([k]) => k === key)?.[1] || '';
+const TABS = ['memo', 'routine', 'control', 'photo'];
 const tabOf = k => (MEMOS.includes(k) ? 'memo' : k);
 // 없앤 모닝페이지(morning)로 쓴 글은 다짐으로 본다
 const known = k => (k === 'morning' ? 'resolve' : KINDS[k] ? k : 'memo');
@@ -52,6 +59,8 @@ let texts = {}; // 탭마다 따로 두는 쓰던 글
 let picked = null; // 올리려고 고른 사진 { data, size }
 let editingRoutines = false;
 let openNote = null; // 쓰고 있는 루틴 메모 { day, name, text, id?, time?, written? }
+let control = { area: 'life' }; // 쓰던 통제 노트 { area, text, cannot, can }
+let noteFilter = {}; // 통제 노트 모아 보기 { state, area }
 let limit = PAGE;
 
 /* ---------- 화면 전환 ---------- */
@@ -100,8 +109,10 @@ async function enter(vault, token) {
   if (texts.morning) texts.memo = [texts.memo, texts.morning].filter(Boolean).join('\n\n');
   delete texts.morning;
   openNote = draft?.note ? { day: today(), ...draft.note } : null;
+  control = draft?.control || { area: 'life' };
   picks = draft?.picks || [tabOf(last) === 'memo' ? last : 'memo'];
   kind = texts[tabOf(last)] && tabOf(last) !== 'memo' ? last : picks[0];
+  if (last === 'control' && FIELDS.some(([f]) => control[f]?.trim())) kind = 'control';
   $('text').value = texts[tabOf(kind)] || '';
   setKind(kind);
   if (!$('text').hidden) $('text').focus();
@@ -284,6 +295,7 @@ let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
   if (!session || kind === 'routine' || saving) return;
+  if (kind === 'control') { saveControl(); return; }
   const chosen = kind, kinds = tabOf(kind) === 'memo' ? picks : [kind], text = $('text').value.trim();
   saving = true;
   try {
@@ -330,7 +342,7 @@ let draftTimer;
 function saveDraft() {
   clearTimeout(draftTimer);
   if (!session) return Promise.resolve();
-  return session.vault.set('draft', { texts: { ...texts, [tabOf(kind)]: $('text').value }, kind, picks, note: openNote, edit: session.edit });
+  return session.vault.set('draft', { texts: { ...texts, [tabOf(kind)]: $('text').value }, kind, picks, control, note: openNote, edit: session.edit });
 }
 function draftSoon() {
   clearTimeout(draftTimer);
@@ -354,6 +366,7 @@ function setKind(next) {
     $('text').value = texts[to] || '';
     $('search').value = '';
     setFilters([], false);
+    noteFilter = {};
     limit = PAGE;
   }
   kind = next;
@@ -363,7 +376,10 @@ function setKind(next) {
   $('memos').hidden = $('filter').hidden = !memo;
   $('photo-box').hidden = kind !== 'photo';
   $('routine-box').hidden = kind !== 'routine';
-  $('text').hidden = $('save').hidden = kind === 'routine';
+  $('control-box').hidden = $('note-filters').hidden = kind !== 'control';
+  if (kind === 'control') drawControl();
+  $('save').hidden = kind === 'routine';
+  $('text').hidden = kind === 'routine' || kind === 'control';
   $('text').placeholder = KINDS[kind].hint || '';
   $('text').rows = kind === 'photo' ? 1 : 3;
   $('text').classList.toggle('one-line', kind === 'photo');
@@ -547,6 +563,159 @@ $('routine-name').onkeydown = event => {
 };
 $('routine-edit').onclick = () => { editingRoutines = true; render(true); };
 $('routine-done').onclick = () => { editingRoutines = false; render(true); };
+
+/* ---------- 통제 노트 ---------- */
+
+const chip = (label, on, onclick) => {
+  const b = el('button', { type: 'button', textContent: label, onclick });
+  b.setAttribute('aria-pressed', String(on));
+  return b;
+};
+
+// 새로 쓸 때와 고칠 때 같은 칸을 쓴다. 적는 대로 note에 담긴다
+function controlFields(note) {
+  const areas = el('div', { className: 'chips', role: 'group', ariaLabel: '어디의 일인가요?' });
+  const draw = () => areas.replaceChildren(...AREAS.map(([k, label]) => chip(label, note.area === k, () => { note.area = k; draw(); draftSoon(); })));
+  draw();
+  return [
+    el('p', { className: 'field', textContent: '어디의 일인가요?' }), areas,
+    ...FIELDS.map(([f, label, hint]) => el('label', { className: 'field' }, label,
+      el('textarea', { value: note[f] || '', placeholder: hint, rows: 2, onkeydown: submitOnShortcut,
+        oninput: event => { note[f] = event.target.value; fit(event.target); draftSoon(); } }))),
+  ];
+}
+
+function drawControl() {
+  $('control-fields').replaceChildren(...controlFields(control));
+  $('control-fields').querySelectorAll('textarea').forEach(fit);
+  $('motto-form').hidden = true;
+}
+
+const written = note => ({ area: note.area, ...Object.fromEntries(FIELDS.map(([f]) => [f, (note[f] || '').trim()])) });
+
+async function saveControl() {
+  const draft = control, note = written(draft);
+  if (!FIELDS.some(([f]) => note[f])) { $('control-fields').querySelector('textarea').focus(); return; }
+  saving = true;
+  try {
+    const entry = { id: crypto.randomUUID(), ...stamp(), kind: 'control', ...note };
+    await change({ type: 'put', month: monthOf(entry), entry });
+    // 저장하는 사이 더 적은 글은 지우지 않는다
+    if (JSON.stringify(written(draft)) === JSON.stringify(note)) control = { area: note.area };
+    $('date').value = $('date').max = today();
+    if (kind === 'control') drawControl();
+    saveDraft().catch(() => {});
+  } catch {
+    status('이 기기에 저장하지 못했어요. 쓰던 내용은 그대로 있어요.', true);
+  } finally { saving = false; }
+}
+
+function controlEditor(entry) {
+  const { after, note } = session.edit;
+  const close = () => { session.edit = null; saveDraft().catch(() => {}); render(true); };
+  const form = el('form', { className: 'editor', onsubmit: async event => {
+    event.preventDefault();
+    // 고치는 사이 다른 기기에서 바뀐 부분을 덮어쓰지 않게 지금 기록에 합친다
+    const next = { ...(entries().find(e => e.id === entry.id) || entry), updated: nowLocal() };
+    if (note) {
+      const fields = written(note);
+      if (!FIELDS.some(([f]) => fields[f])) return;
+      Object.assign(next, fields);
+    } else {
+      const text = (after.text || '').trim();
+      next.after = after.result || text ? { result: after.result, text, written: next.after?.written || nowLocal() } : undefined;
+    }
+    try { await change({ type: 'put', month: monthOf(entry), entry: next }); close(); }
+    catch { status('이 기기에 저장하지 못했어요.', true); }
+  } });
+  if (note) form.append(...controlFields(note));
+  else {
+    const results = el('div', { className: 'chips', role: 'group', ariaLabel: '실행했나요?' });
+    const draw = () => results.replaceChildren(...RESULTS.map(([k, label]) => chip(label, after.result === k, () => { after.result = after.result === k ? undefined : k; draw(); draftSoon(); })));
+    draw();
+    form.append(...noteBody(entry), el('p', { className: 'field', textContent: '실행했나요?' }), results,
+      el('label', { className: 'field' }, '이후 기록', el('textarea', { value: after.text || '', placeholder: '해보니 어땠는지', rows: 2, onkeydown: submitOnShortcut,
+        oninput: event => { after.text = event.target.value; fit(event.target); draftSoon(); } })));
+  }
+  form.append(el('div', { className: 'actions' },
+    el('button', { type: 'button', textContent: '취소', onclick: close }),
+    el('button', { type: 'submit', className: 'primary', textContent: note ? '저장' : '후속 기록 저장' })));
+  return form;
+}
+
+const noteBody = entry => FIELDS.filter(([f]) => entry[f]).map(([f, label]) => el('div', { className: 'part' }, el('h3', { textContent: label }), body(entry[f])));
+
+const openCards = new Map(); // 노트마다 펼쳤는지. 처음에는 후속 기록이 필요한 노트만 펼쳐 둔다
+function controlItem(entry, waiting, searching) {
+  const li = el('li', { className: 'control' });
+  if (session.edit?.id === entry.id) { li.append(controlEditor(entry)); return li; }
+  const open = searching || (openCards.get(entry.id) ?? !entry.after);
+  const meta = el('div', { className: 'meta' }, el('span', { className: `kind ${entry.area}`, textContent: nameOf(AREAS, entry.area) || '기타' }));
+  if (!entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
+  meta.append(el('span', { className: 'gap' }));
+  if (waiting) meta.append(el('span', { textContent: '저장 대기 ·' }));
+  meta.append(el('span', { textContent: nameOf(STATES, entry.after ? 'had' : 'need') }));
+  li.append(meta);
+
+  if (open) li.append(...noteBody(entry));
+  else li.append(el('p', { className: 'text brief', textContent: FIELDS.map(([f]) => entry[f]).find(Boolean) }));
+  if (entry.after) {
+    const after = el('div', { className: 'part after' }, el('h3', {}, '이후 기록', el('span', { className: 'muted', textContent: nameOf(RESULTS, entry.after.result) })));
+    if (entry.after.text) after.append(open ? body(entry.after.text) : el('p', { className: 'text brief', textContent: entry.after.text }));
+    li.append(after);
+  }
+
+  const edit = value => () => {
+    if (session.edit && !confirm('고치던 내용이 있어요. 지우고 이 노트를 열까요?')) return;
+    session.edit = { id: entry.id, ...value };
+    draftSoon();
+    render(true);
+    document.querySelector('.editor').scrollIntoView({ block: 'nearest' });
+  };
+  const buttons = el('div', { className: 'card-actions' },
+    el('button', { type: 'button', className: entry.after ? '' : 'primary', textContent: entry.after ? '후속 기록 수정' : '후속 기록 남기기', onclick: edit({ after: { result: entry.after?.result, text: entry.after?.text } }) }),
+    el('button', { type: 'button', textContent: '수정', onclick: edit({ note: written(entry) }) }),
+    el('button', { type: 'button', textContent: '삭제', onclick: () => {
+      if (confirm('이 노트를 지울까요?')) change({ type: 'del', month: monthOf(entry), id: entry.id }).catch(() => status('지우지 못했어요.', true));
+    } }));
+  if (!searching) buttons.append(el('button', { type: 'button', className: 'fold', textContent: open ? '접기' : '펼치기', onclick: () => { openCards.set(entry.id, !open); render(true); } }));
+  li.append(buttons);
+  return li;
+}
+
+function drawNoteFilters() {
+  const pick = (key, value) => () => { noteFilter[key] = noteFilter[key] === value ? '' : value; limit = PAGE; render(true); };
+  $('note-filters').replaceChildren(
+    ...STATES.map(([k, label]) => chip(label, noteFilter.state === k, pick('state', k))),
+    ...AREAS.map(([k, label]) => chip(label, noteFilter.area === k, pick('area', k))));
+}
+
+const noteMatches = e => (!noteFilter.area || e.area === noteFilter.area) && (!noteFilter.state || (noteFilter.state === 'had') === !!e.after);
+const noteWords = e => [nameOf(AREAS, e.area), e.cannot, e.can, e.after && nameOf(RESULTS, e.after.result), e.after?.text];
+
+/* 맨 위에 두는 다짐. 코드가 아니라 기록 저장소의 설정에 둔다 */
+const motto = () => applyOps(session.cache.settings?.entries || [], opsFor(true)).find(e => e.id === 'motto')?.text || '';
+function drawMotto() {
+  $('motto').hidden = !$('motto-form').hidden;
+  $('motto').textContent = motto() || '마음에 두고 싶은 다짐 적어 두기';
+  $('motto').classList.toggle('none', !motto());
+}
+$('motto').onclick = () => {
+  $('motto-text').value = motto();
+  $('motto-form').hidden = false;
+  drawMotto();
+  fit($('motto-text'));
+  $('motto-text').focus();
+};
+$('motto-text').oninput = () => fit($('motto-text'));
+$('motto-cancel').onclick = () => { $('motto-form').hidden = true; drawMotto(); };
+$('motto-save').onclick = async () => {
+  try {
+    await change({ type: 'put', month: 'settings', entry: { id: 'motto', created: nowLocal(), text: $('motto-text').value.trim() } });
+    $('motto-form').hidden = true;
+    drawMotto();
+  } catch { status('이 기기에 저장하지 못했어요.', true); }
+};
 
 /* ---------- 입력창 ---------- */
 
@@ -741,6 +910,7 @@ function render(force = false) {
   if (!session) return;
   const all = entries();
   renderRoutines(all, force);
+  if (kind === 'control') { drawMotto(); drawNoteFilters(); }
   // 고치는 중에 동기화가 끝나도 입력창을 새로 그리지 않는다
   if (!force && document.querySelector('.editor')) return;
 
@@ -749,8 +919,8 @@ function render(force = false) {
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
   const inTab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind));
   const found = inTab.filter(e => {
-    const text = [e.text, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text])].join(' ').toLowerCase();
-    return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && words.every(w => text.includes(w));
+    const text = [e.text, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text]), ...(kind === 'control' ? noteWords(e) : [])].join(' ').toLowerCase();
+    return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && (kind !== 'control' || noteMatches(e)) && words.every(w => text.includes(w));
   });
 
   if (kind === 'routine') { renderWeeks(inTab, found, words); return; }
@@ -764,7 +934,7 @@ function render(force = false) {
   }
   $('list').replaceChildren(...[...days].map(([day, list]) => el('section', {},
     el('h2', { textContent: dayFormat.format(new Date(`${day}T00:00:00Z`)) }),
-    el('ul', {}, ...list.map(e => item(e, waiting.has(e.id)))))));
+    el('ul', {}, ...list.map(e => (kind === 'control' ? controlItem(e, waiting.has(e.id), words.length > 0) : item(e, waiting.has(e.id))))))));
   document.querySelectorAll('.editor textarea').forEach(fit);
 
   $('empty').hidden = found.length > 0;
