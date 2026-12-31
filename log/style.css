@@ -74,7 +74,12 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 #memos { margin-top: 12px; }
 #note-filters button:nth-child(-n+2) { grid-column: span 2; }
 
-#list h2 { margin: 36px 0 4px; font-size: var(--f15); font-weight: 600; }
+#list h2 { margin: 24px 0 0; font-size: var(--f15); }
+.day-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; color: var(--text); font-weight: 600; text-align: left; }
+.day-head .count { margin-left: auto; color: var(--muted); font-size: var(--f14); font-weight: 400; }
+.day-head::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 3px 2px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.day-head[aria-expanded="true"]::after { margin-bottom: -3px; transform: rotate(225deg); }
+#list [data-day]:has(> h2 > [aria-expanded="false"]) + [data-day] h2 { margin-top: 0; }
 #list ul { list-style: none; margin: 0; padding: 0; }
 #list li { padding: 4px 0 16px; border-bottom: 1px solid var(--line); }
 #list li:last-child { border-bottom: 0; }
