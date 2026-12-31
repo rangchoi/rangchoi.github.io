@@ -1,7 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=37';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=37';
-import { related } from './related.js?v=37';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=37';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=38';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=38';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=38';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -911,31 +910,11 @@ function drawPost() {
     el('a', { className: 'post-link', href: `${SITE}/${live.path}`, textContent: '블로그에서 보기 ↗', target: '_blank', rel: 'noopener noreferrer' }),
     el('button', { type: 'button', textContent: '블로그에서 내리기', disabled: publishing, onclick: takeDown }),
   ] : [el('span'), el('button', { type: 'button', textContent: '초안 삭제', disabled: publishing, onclick: deletePost })]));
-  drawRelated();
   fit($('blog-text'));
-}
-
-/* 글과 비슷한 메모. 보관한 메모는 빼고, 이 화면에서만 보인다 */
-let drawnRelated = '';
-function drawRelated() {
-  const memos = entries().filter(e => MEMOS.includes(kindOf(e)) && !e.archived && e.text);
-  const found = related(post.title, post.text, memos);
-  $('blog-related').hidden = !found.length;
-  const byId = new Map(memos.map(e => [e.id, e])), key = JSON.stringify([post.id, found.map(r => [r, byId.get(r.id)])]);
-  if (key === drawnRelated) return; // 펼쳐 둔 메모가 접히지 않게 한다
-  drawnRelated = key;
-  $('blog-related').querySelector('summary').textContent = `관련 메모 ${found.length}개`;
-  $('blog-memos').replaceChildren(...found.map(({ id, words }) => {
-    const e = byId.get(id), first = e.text.split('\n').find(line => line.trim()).replace(/^\s*[-•] +/, '');
-    return el('details', {},
-      el('summary', {}, ...kindsOf(e).map(k => el('span', { className: `kind ${k}`, textContent: KINDS[k].label })), ...inline(first)),
-      el('p', { className: 'muted', textContent: `${e.created.slice(0, 10).replaceAll('-', '.')} · 겹치는 말: ${words.join(', ')}` }), body(e.text));
-  }));
 }
 
 // 다른 기기에서 고친 글이 들어왔고 여기서는 손대지 않았으면 새 내용으로 바꾼다
 function refreshPost() {
-  drawRelated();
   const e = postEntry(post.id);
   if (!e || !post.saved || e.updated === post.base || !samePost(post, post.saved)) return;
   Object.assign(post, postFields(e), { base: e.updated, saved: postFields(e) });

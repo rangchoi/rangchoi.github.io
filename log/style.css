@@ -101,7 +101,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .meta button, .meta time { flex: none; white-space: nowrap; }
 .meta button:last-child { margin-right: -8px; }
 .text { white-space: pre-wrap; }
-#list .bullets, #routine-list .bullets, #blog-memos .bullets { margin: 0; padding-left: 1.2em; list-style: disc; }
+#list .bullets, #routine-list .bullets { margin: 0; padding-left: 1.2em; list-style: disc; }
 .bullets .in1 { margin-left: 1.2em; list-style: circle; }
 .bullets .in2 { margin-left: 2.4em; list-style: square; }
 #list .bullets li, #routine-list .bullets li { display: list-item; padding: 0; border: 0; font-size: inherit; }
@@ -181,12 +181,6 @@ strong { font-weight: 700; }
 #blog-meta { display: flex; align-items: center; gap: 8px; }
 #blog-cats { flex: 1; }
 #blog-cats button { min-height: 44px; }
-#blog-related { margin-bottom: 8px; }
-#blog-related summary { min-height: 44px; line-height: 44px; color: var(--muted); font-size: var(--f15); cursor: pointer; }
-#blog-memos details { border-top: 1px solid var(--line); }
-#blog-memos summary { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
-#blog-memos .kind { margin-right: 6px; }
-#blog-memos .text { padding-bottom: 12px; }
 #blog-more { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
 #blog-title { font-weight: 600; }
 #blog-fields { display: grid; gap: 8px; }

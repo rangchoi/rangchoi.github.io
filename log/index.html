@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=37">
+  <link rel="stylesheet" href="style.css?v=38">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=37"></script>
+  <script type="module" src="app.js?v=38"></script>
 </head>
 <body>
   <div class="wrap">
@@ -87,11 +87,6 @@
           </div>
           <div id="blog-edit" hidden>
             <button type="button" id="blog-back" class="quiet">← 글 목록</button>
-            <details id="blog-related" hidden>
-              <summary></summary>
-              <p class="muted">비슷한 말이 나오는 메모예요. 여기서만 보이고 블로그에는 올라가지 않아요.</p>
-              <div id="blog-memos"></div>
-            </details>
             <div id="blog-fields">
               <input id="blog-title" type="text" aria-label="제목" placeholder="제목" autocomplete="off">
               <input id="blog-sub" type="text" aria-label="부제" placeholder="부제 (없어도 돼요)" autocomplete="off">
