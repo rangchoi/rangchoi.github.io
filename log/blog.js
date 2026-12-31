@@ -1,6 +1,6 @@
 // 앱에서 쓴 글을 블로그 모양의 HTML로 바꾸고, 공개 저장소에 한 번에 올린다.
 // 이 앱으로 올린 글에는 log-id를 남긴다. 그 표시가 없는 예전 글은 고치거나 지우지 않는다.
-import { GitHubStore, decodeText } from './store.js?v=31';
+import { GitHubStore, decodeText } from './store.js?v=32';
 
 export const BLOG = 'rangchoi/rangchoi.github.io';
 export const SITE = 'https://rangchoi.github.io';
@@ -58,7 +58,7 @@ function blocksOf(text) {
     if (!line) last = null;
     else if (IMAGE.test(line)) { out.push({ type: 'image', lines: [line] }); last = null; }
     else if (/^#{2,3} +\S/.test(line)) { out.push({ type: line.startsWith('###') ? 'h3' : 'h2', lines: [line.replace(/^#+ +/, '')] }); last = null; }
-    else if (/^> ?\S/.test(line)) add('quote', line.replace(/^> ?/, ''));
+    else if (/^>/.test(line)) add('quote', line.replace(/^> ?/, ''));
     else if (ITEM.test(raw)) add('list', raw);
     else add('p', line);
   }
@@ -89,7 +89,10 @@ export function bodyHtml(text, images = new Map()) {
     }
     if (type === 'list') return listHtml(lines);
     const html = lines.map(line => inline(line)).join('<br>');
-    return type === 'quote' ? `<blockquote>${html}</blockquote>` : `<${type}>${html}</${type}>`;
+    if (type !== 'quote') return `<${type}>${html}</${type}>`;
+    // 인용문 안에서 > 만 있는 줄은 문단을 나눈다
+    const parts = html.split(/(?:<br>)*<br><br>(?:<br>)*/).filter(Boolean);
+    return `<blockquote>${parts.length > 1 ? parts.map(part => `<p>${part}</p>`).join('') : html}</blockquote>`;
   }).filter(Boolean).map(html => `          ${html}`).join('\n');
 }
 
@@ -100,6 +103,9 @@ function summary(text) {
   const line = inline(marked || first, PLAIN).replace(/\s+/g, ' ').trim();
   return line.length > 140 ? `${line.slice(0, 139)}…` : line;
 }
+
+// 옮겨 온 글에는 직접 써둔 소개(desc)가 있다
+const aboutOf = post => post.desc || summary(post.text) || post.sub || post.title;
 
 /* ---------- 글 한 편 ---------- */
 
@@ -119,12 +125,14 @@ function shellOf(home) {
 }
 
 export function pageHtml(post, { home, date, path = '', images, preview = false }) {
-  const shell = shellOf(home), title = esc(post.title), text = esc(summary(post.text) || post.sub || post.title);
+  const shell = shellOf(home), title = esc(post.title), text = esc(aboutOf(post));
+  // wide: 공유할 때의 제목에 부제까지 넣는다. 앱을 만들기 전에 올린 글에 있다
+  const full = post.wide && post.sub ? `${title}: ${esc(post.sub)}` : title;
   const [y, m, d] = date.split('-').map(Number);
   const share = `  <meta name="log-id" content="${esc(post.id)}">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="랑초이">
-  <meta property="og:title" content="${title}">
+  <meta property="og:title" content="${full}">
   <meta property="og:description" content="${text}">
   <meta property="og:url" content="${SITE}/${esc(path)}">
   <meta property="og:image" content="${SITE}/og-image.png">
@@ -137,7 +145,7 @@ export function pageHtml(post, { home, date, path = '', images, preview = false 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} · 랑초이</title>
+  <title>${full} · 랑초이</title>
   <meta name="description" content="${text}">
 ${preview ? '' : share}  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   ${shell.css}
