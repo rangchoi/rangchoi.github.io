@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=40';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=40';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=40';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=41';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=41';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=41';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -136,7 +136,6 @@ async function disconnect() {
   if (!confirm(`${warning}이 기기에서 토큰과 사본을 지울까요?\nGitHub에 저장된 기록은 그대로 남아요.`)) return;
   session = null;
   await wipe();
-  try { localStorage.removeItem(FOLDED); } catch {}
   location.reload();
 }
 
@@ -273,8 +272,8 @@ function group(items) {
 
 async function change(op) {
   const s = session;
-  // 접어 둔 날에 새로 남기거나 고친 기록은 바로 보이게 편다
-  if (op.type === 'put' && op.month !== 'settings') foldDay(foldKey(tabOf(kindOf(op.entry)), op.entry.created.slice(0, 10)), false);
+  // 새로 남기거나 고친 기록이 바로 보이게 그날을 편다
+  if (op.type === 'put' && op.month !== 'settings') openDays.set(tabOf(kindOf(op.entry)), op.entry.created.slice(0, 10));
   const key = await s.vault.enqueue(op);
   s.queue.push({ key, op });
   render(true);
@@ -1192,17 +1191,8 @@ $('more').onclick = () => { limit += PAGE; render(true); };
 
 /* ---------- 목록 그리기 ---------- */
 
-/* 날짜를 눌러 그날 기록을 접는다. 접은 날짜만 이 기기에 기억한다 */
-const FOLDED = 'log-folded';
-let folded = new Set();
-try { folded = new Set(JSON.parse(localStorage.getItem(FOLDED)) || []); } catch {}
-const foldKey = (tab, day) => `${tab}:${day}`;
-function foldDay(key, on) {
-  if (folded.has(key) === on) return;
-  if (on) folded.add(key);
-  else folded.delete(key);
-  try { localStorage.setItem(FOLDED, JSON.stringify([...folded])); } catch {}
-}
+// 탭마다 펴 둔 날짜 하나. 고르기 전에는 가장 최근 날을 펴고, null이면 모두 접는다
+const openDays = new Map();
 function dayHead(day, count, open, onclick) {
   return el('h2', {}, el('button', { type: 'button', className: 'day-head', ariaExpanded: String(open), onclick },
     el('span', { textContent: dayFormat.format(new Date(`${day}T00:00:00Z`)) }),
@@ -1489,14 +1479,23 @@ function render(force = false) {
     if (!days.has(day)) days.set(day, []);
     days.get(day).push(e);
   }
+  // 찾거나 모아 볼 때는 처음에 찾은 날을 모두 펴 둔다
+  const finding = words.length > 0 || filters.length > 0 || (kind === 'control' && Boolean(noteFilter.area || noteFilter.state));
+  const tabKey = memo && inArchive ? 'archive' : tabOf(kind), key = finding ? JSON.stringify([tabKey, words, filters, noteFilter]) : tabKey;
+  const [first] = days.keys(), chosen = openDays.get(key), opened = chosen === null || days.has(chosen) ? chosen : undefined;
   $('list').replaceChildren(...[...days].map(([day, list]) => {
-    const key = foldKey(memo && inArchive ? 'archive' : tabOf(kind), day);
-    // 찾는 중이거나 고치는 기록이 있으면 접어 둔 날도 펴서 보인다
-    const open = words.length > 0 || !folded.has(key) || list.some(e => e.id === session.edit?.id);
-    const toggle = () => {
-      foldDay(key, open);
+    // 고치는 기록이 있는 날은 접지 않는다
+    const open = (opened === undefined ? finding || day === first : day === opened) || list.some(e => e.id === session.edit?.id);
+    const toggle = event => {
+      const top = event.currentTarget.getBoundingClientRect().top;
+      const alone = document.querySelectorAll('#list .day-head[aria-expanded="true"]').length === 1;
+      openDays.set(key, open && alone ? null : day);
       render(true);
-      document.querySelector(`#list [data-day="${day}"] .day-head`)?.focus({ preventScroll: true });
+      // 위쪽 날이 접혀도 누른 날짜가 손가락 밑에 그대로 있게 한다
+      const head = document.querySelector(`#list [data-day="${day}"] .day-head`);
+      if (!head) return;
+      scrollBy(0, head.getBoundingClientRect().top - top);
+      head.focus({ preventScroll: true });
     };
     const section = el('section', {}, dayHead(day, `${unit} ${counts.get(day)}개`, open, toggle));
     section.dataset.day = day;
