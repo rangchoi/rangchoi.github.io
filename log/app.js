@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=12';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=12';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=13';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=13';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
