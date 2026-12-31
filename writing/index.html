@@ -15,7 +15,7 @@
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css?v=7">
+  <link rel="stylesheet" href="/style.css?v=8">
   <script data-goatcounter="https://rangchoi.goatcounter.com/count" async src="/count.js"></script>
 </head>
 <body>
@@ -30,13 +30,18 @@
 
     <main>
       <h1>글</h1>
-      <p class="muted">일에 대한 생각과 삶에 대한 생각을 함께 적어요.</p>
+      <p class="muted">일과 삶으로 나눠 적지만, 둘은 서로 이어져 있어요.</p>
 
       <div class="filters" role="group" aria-label="글 분류">
         <button type="button" data-filter="all" aria-pressed="true">전체</button>
         <button type="button" data-filter="work" aria-pressed="false">일</button>
         <button type="button" data-filter="life" aria-pressed="false">삶</button>
       </div>
+
+      <ul class="cats">
+        <li data-cat="work"><span class="tag work">일</span><p><strong>더 잘 일하기 위한 고민</strong>일을 하며 마주한 문제와 해결 과정, 배운 것을 적어요.</p></li>
+        <li data-cat="life"><span class="tag life">삶</span><p><strong>더 잘 살아가기 위한 고민</strong>일과 일상에서 겪은 일을 바탕으로, 저의 생각과 가치관을 돌아봐요.</p></li>
+      </ul>
 
       <h2 class="year">2026</h2>
       <ul class="post-list">
@@ -59,7 +64,7 @@
       btn.addEventListener("click", () => {
         const f = btn.dataset.filter;
         buttons.forEach((b) => b.setAttribute("aria-pressed", b === btn));
-        document.querySelectorAll(".post-list li").forEach((li) => {
+        document.querySelectorAll(".cats li, .post-list li").forEach((li) => {
           li.hidden = f !== "all" && li.dataset.cat !== f;
         });
       });

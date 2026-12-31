@@ -1,7 +1,7 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=36';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=36';
-import { related } from './related.js?v=36';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=36';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=37';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=37';
+import { related } from './related.js?v=37';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=37';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -897,6 +897,7 @@ function drawPost() {
   if (!post) return;
   const live = postEntry(post.id)?.live;
   for (const k of ['title', 'sub', 'text', 'slug']) if ($(`blog-${k}`).value !== post[k]) $(`blog-${k}`).value = post[k];
+  $('blog-about').textContent = post.cat === 'work' ? '더 잘 일하기 위한 고민. 일하는 방법이 남는 글이에요.' : '더 잘 살아가기 위한 고민. 일에서 시작했어도 내 생각과 가치관이 남는 글이에요.';
   $('blog-cats').replaceChildren(...CATS.map(([k, label]) => chip(label, post.cat === k, () => { post.cat = k; drawPost(); draftSoon(); postSoon(); })));
   $('blog-date').max = today();
   $('blog-date').value = post.date || live?.date || today();

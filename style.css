@@ -113,6 +113,15 @@ p { margin: 0 0 1.1em; }
 }
 .filters button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 
+/* 일과 삶에 무엇을 적는지 */
+.cats { list-style: none; margin: 0 0 1.4em; padding: 4px 18px; border: 1px solid var(--line); border-radius: 8px; }
+.cats li { display: flex; align-items: baseline; gap: 12px; padding: 14px 0; }
+.cats li + li { border-top: 1px solid var(--line); }
+.cats li[hidden] { display: none; }
+.cats li[hidden] + li { border-top: 0; }
+.cats p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.cats strong { display: block; color: var(--text); font-weight: 600; }
+
 /* Now 박스 */
 .now-box {
   border: 1px solid var(--line);
