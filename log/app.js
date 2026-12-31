@@ -1,7 +1,7 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=34';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=34';
-import { related } from './related.js?v=34';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=34';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=35';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=35';
+import { related } from './related.js?v=35';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=35';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -439,7 +439,7 @@ document.addEventListener('keydown', event => {
 });
 document.addEventListener('input', event => {
   const area = event.target;
-  if (area.tagName !== 'TEXTAREA' || area.id === 'motto-text') return;
+  if (area.tagName !== 'TEXTAREA') return;
   if (!['insertLineBreak', 'insertParagraph'].includes(event.inputType) && !(event.inputType === 'insertText' && event.data === '\n')) return;
   if (softBreak) { softBreak = false; return; }
   const { value } = area;
@@ -488,7 +488,7 @@ document.addEventListener('keydown', event => {
   const list = event.code === 'Digit8' && event.shiftKey;
   const sign = { KeyB: '**', KeyI: '*' }[event.code] || { b: '**', i: '*', 'ㅠ': '**', 'ㅑ': '*' }[event.key.toLowerCase()];
   if (!(event.metaKey || event.ctrlKey) || event.altKey || !(list || (sign && !event.shiftKey))) return;
-  if (area.tagName !== 'TEXTAREA' || area.id === 'motto-text') return;
+  if (area.tagName !== 'TEXTAREA') return;
   event.preventDefault();
   const act = () => (list ? bullet(area) : mark(area, sign));
   if (!event.isComposing) { act(); return; }
@@ -755,7 +755,6 @@ function controlFields(note) {
 function drawControl() {
   $('control-fields').replaceChildren(...controlFields(control));
   $('control-fields').querySelectorAll('textarea').forEach(fit);
-  $('motto-form').hidden = true;
 }
 
 const written = note => ({ area: note.area, ...Object.fromEntries(FIELDS.map(([f]) => [f, (note[f] || '').trim()])) });
@@ -857,30 +856,6 @@ function drawNoteFilters() {
 
 const noteMatches = e => (!noteFilter.area || e.area === noteFilter.area) && (!noteFilter.state || (noteFilter.state === 'had') === !!e.after);
 const noteWords = e => [nameOf(AREAS, e.area), e.cannot, e.can, e.after && nameOf(RESULTS, e.after.result), e.after?.text];
-
-/* 맨 위에 두는 다짐. 코드가 아니라 기록 저장소의 설정에 둔다 */
-const motto = () => applyOps(session.cache.settings?.entries || [], opsFor(true)).find(e => e.id === 'motto')?.text || '';
-function drawMotto() {
-  $('motto').hidden = !$('motto-form').hidden;
-  $('motto').textContent = motto() || '마음에 두고 싶은 다짐 적어 두기';
-  $('motto').classList.toggle('none', !motto());
-}
-$('motto').onclick = () => {
-  $('motto-text').value = motto();
-  $('motto-form').hidden = false;
-  drawMotto();
-  fit($('motto-text'));
-  $('motto-text').focus();
-};
-$('motto-text').oninput = () => fit($('motto-text'));
-$('motto-cancel').onclick = () => { $('motto-form').hidden = true; drawMotto(); };
-$('motto-save').onclick = async () => {
-  try {
-    await change({ type: 'put', month: 'settings', entry: { id: 'motto', created: nowLocal(), text: $('motto-text').value.trim() } });
-    $('motto-form').hidden = true;
-    drawMotto();
-  } catch { status('이 기기에 저장하지 못했어요.', true); }
-};
 
 /* ---------- 블로그 ---------- */
 
@@ -1468,7 +1443,7 @@ function render(force = false) {
   if (!session) return;
   const all = entries();
   renderRoutines(all, force);
-  if (kind === 'control') { drawMotto(); drawNoteFilters(); }
+  if (kind === 'control') drawNoteFilters();
   const writing = kind === 'post' && post;
   $('find').hidden = $('list').hidden = Boolean(writing);
   if (writing) { $('archive').hidden = $('empty').hidden = $('more').hidden = true; refreshPost(); return; }

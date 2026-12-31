@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=34">
+  <link rel="stylesheet" href="style.css?v=35">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=34"></script>
+  <script type="module" src="app.js?v=35"></script>
 </head>
 <body>
   <div class="wrap">
@@ -63,14 +63,6 @@
         </div>
         <textarea id="text" rows="3" aria-label="새 기록"></textarea>
         <div id="control-box" hidden>
-          <button type="button" id="motto"></button>
-          <div id="motto-form" hidden>
-            <textarea id="motto-text" rows="2" aria-label="다짐"></textarea>
-            <div class="actions">
-              <button type="button" id="motto-cancel">취소</button>
-              <button type="button" id="motto-save" class="primary">다짐 저장</button>
-            </div>
-          </div>
           <div id="control-fields"></div>
         </div>
         <div id="routine-box" hidden>

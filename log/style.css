@@ -160,9 +160,6 @@ em { font-style: italic; font-synthesis: style weight; }
 strong { font-weight: 700; }
 
 /* 통제 노트 */
-#motto { display: block; width: 100%; min-height: 48px; margin-top: 12px; padding: 8px 0; color: var(--text); font-size: var(--f17); font-weight: 600; line-height: 1.6; text-align: left; white-space: pre-wrap; }
-#motto.none { color: var(--muted); font-size: var(--f15); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
-#motto-form { margin-top: 12px; }
 .field { display: block; margin-top: 16px; font-size: var(--f15); font-weight: 600; }
 .field textarea { min-height: 80px; margin-top: 6px; font-size: var(--f17); font-weight: 400; }
 .part { margin-top: 12px; }
