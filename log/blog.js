@@ -1,6 +1,6 @@
 // 앱에서 쓴 글을 블로그 모양의 HTML로 바꾸고, 공개 저장소에 한 번에 올린다.
 // 이 앱으로 올린 글에는 log-id를 남긴다. 그 표시가 없는 예전 글은 고치거나 지우지 않는다.
-import { GitHubStore, decodeText } from './store.js?v=30';
+import { GitHubStore, decodeText } from './store.js?v=31';
 
 export const BLOG = 'rangchoi/rangchoi.github.io';
 export const SITE = 'https://rangchoi.github.io';
@@ -12,12 +12,17 @@ const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&
 
 /* ---------- 본문 ---------- */
 
+// 화살표를 기호로 바꾼다. -->나 <=>처럼 다른 뜻으로 친 것은 그대로 둔다
+export const ARROWS = { '->': '→', '=>': '⇒', '<->': '↔' };
+export const arrows = text => text.replace(/(^|[^-=<])(<->|->|=>)/g, (_, before, arrow) => before + ARROWS[arrow]);
+
 const INLINE = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"()]+(?:\([^\s<>"()]*\)[^\s<>"()]*)*)\)|(https?:\/\/[^\s<>"]+)|==([^\s=](?:.*?\S)??)==|\*\*\*([^\s*](?:.*?\S)??)\*\*\*|\*\*([^\s*](?:.*?\S)??)\*\*|\*([^\s*](?:[^*\n]*[^\s*])?)\*/g;
-const PLAIN = { link: (_, label) => label, tag: (_, inner) => inner, text: s => s };
+const PLAIN = { link: (_, label) => label, tag: (_, inner) => inner, text: arrows, url: s => s };
 const HTML = {
   link: (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`,
   tag: (name, inner) => `<${name}>${inner}</${name}>`,
-  text: esc,
+  text: s => esc(arrows(s)),
+  url: esc,
 };
 function inline(text, out = HTML) {
   let html = '', at = 0;
@@ -26,7 +31,7 @@ function inline(text, out = HTML) {
     if (italic && /[0-9a-z*]/i.test(text[m.index - 1] || '')) continue;
     html += out.text(text.slice(at, m.index));
     if (url) html += out.link(url, out.text(label));
-    else if (bare) html += out.link(bare, out.text(bare));
+    else if (bare) html += out.link(bare, out.url(bare));
     else if (marked) html += out.tag('mark', inline(marked, out));
     else if (both) html += out.tag('strong', out.tag('em', inline(both, out)));
     else if (bold) html += out.tag('strong', inline(bold, out));

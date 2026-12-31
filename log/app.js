@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=30';
-import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=30';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=30';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=31';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=31';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=31';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -461,8 +461,7 @@ function continueBullet(area) {
   area.dispatchEvent(new Event('input'));
 }
 
-// 화살표를 치면 기호로 바꾼다. Cmd+Z를 누르면 친 그대로 돌아간다
-const ARROWS = { '->': '→', '=>': '⇒', '<->': '↔' };
+// 화살표를 치면 바로 기호로 바꾼다. Cmd+Z를 누르면 친 그대로 돌아가지만, 남긴 글에서는 기호로 보인다
 document.addEventListener('input', event => {
   const area = event.target;
   if (area.tagName !== 'TEXTAREA' && !['blog-title', 'blog-sub'].includes(area.id)) return;
@@ -1183,14 +1182,14 @@ function inline(text) {
   for (const m of text.matchAll(INLINE)) {
     const [all, link, both, bold, italic] = m;
     if (italic && /[0-9a-z*]/i.test(text[m.index - 1] || '')) continue; // 3*4*5 같은 글은 그대로 둔다
-    out.push(text.slice(at, m.index));
+    out.push(arrows(text.slice(at, m.index)));
     if (link) out.push(el('a', { href: link, textContent: link, target: '_blank', rel: 'noopener noreferrer' }));
     else if (both) out.push(el('strong', {}, el('em', {}, ...inline(both))));
     else if (bold) out.push(el('strong', {}, ...inline(bold)));
     else out.push(el('em', {}, ...inline(italic)));
     at = m.index + all.length;
   }
-  out.push(text.slice(at));
+  out.push(arrows(text.slice(at)));
   return out;
 }
 // '- '로 시작하는 줄은 글머리표로 보인다. 앞에 두 칸씩 띄우면 한 단계 안으로 들어간다
