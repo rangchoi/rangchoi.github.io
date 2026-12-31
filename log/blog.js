@@ -1,6 +1,6 @@
 // 앱에서 쓴 글을 블로그 모양의 HTML로 바꾸고, 공개 저장소에 한 번에 올린다.
 // 이 앱으로 올린 글에는 log-id를 남긴다. 그 표시가 없는 예전 글은 고치거나 지우지 않는다.
-import { GitHubStore, decodeText } from './store.js?v=32';
+import { GitHubStore, decodeText } from './store.js?v=33';
 
 export const BLOG = 'rangchoi/rangchoi.github.io';
 export const SITE = 'https://rangchoi.github.io';
@@ -43,6 +43,8 @@ function inline(text, out = HTML) {
 
 const IMAGE = /^!\[([^\]\n]*)\]\((photos\/\d{4}\/[\w-]+\.jpg)\)$/;
 const ITEM = /^( *)[-•] +(?=\S)/;
+// [요약]으로 시작하면 빈 줄이 나올 때까지 TL;DR 박스에 담는다
+const BOX = /^\[요약\](?!\() */;
 export const photosIn = text => [...new Set(text.split('\n').flatMap(line => IMAGE.exec(line.trim())?.[2] || []))];
 
 // 빈 줄이 문단을 나누고, 한 번만 바꾼 줄은 줄바꿈으로 둔다
@@ -58,6 +60,8 @@ function blocksOf(text) {
     if (!line) last = null;
     else if (IMAGE.test(line)) { out.push({ type: 'image', lines: [line] }); last = null; }
     else if (/^#{2,3} +\S/.test(line)) { out.push({ type: line.startsWith('###') ? 'h3' : 'h2', lines: [line.replace(/^#+ +/, '')] }); last = null; }
+    else if (BOX.test(line)) out.push(last = { type: 'box', lines: [line.replace(BOX, '')] });
+    else if (last?.type === 'box') last.lines.push(raw);
     else if (/^>/.test(line)) add('quote', line.replace(/^> ?/, ''));
     else if (ITEM.test(raw)) add('list', raw);
     else add('p', line);
@@ -88,6 +92,10 @@ export function bodyHtml(text, images = new Map()) {
       return `<p><img src="${esc(image.src)}" alt="${esc(caption)}"${width} loading="lazy"></p>${caption ? `\n          <p class="small muted">${inline(caption)}</p>` : ''}`;
     }
     if (type === 'list') return listHtml(lines);
+    if (type === 'box') {
+      const inner = bodyHtml(lines.join('\n')).trim();
+      return inner && `<aside class="tldr" aria-label="요약"><p class="tldr-title">TL;DR</p>${inner.replace(/\n\s*/g, '')}</aside>`;
+    }
     const html = lines.map(line => inline(line)).join('<br>');
     if (type !== 'quote') return `<${type}>${html}</${type}>`;
     // 인용문 안에서 > 만 있는 줄은 문단을 나눈다
@@ -178,15 +186,23 @@ const LINE = /^ *<li\b.*<\/li>$/;
 const has = (line, path) => LINE.test(line) && line.includes(`href="/${path}"`);
 const card = (post, path) => `<span class="tag ${post.cat}">${CATS[post.cat]}</span><a class="title" href="/${path}">${esc(post.title)}${post.sub ? `<span class="sub">${esc(post.sub)}</span>` : ''}</a></li>`;
 
-// 이미 있으면 그 자리에서 바꾸고, 없으면 맨 위에 넣는다. post가 없으면 뺀다
+// 날짜가 그대로면 그 자리에서 바꾸고, 새 글이거나 날짜가 바뀌었으면 날짜 순서에 맞게 넣는다. post가 없으면 뺀다
+const dayIn = line => /<span class="date">([\d.]+)</.exec(line)?.[1] || '';
+function place(lines, top, line) {
+  let at = top + 1;
+  while (LINE.test(lines[at] || '') && dayIn(lines[at]) > dayIn(line)) at++;
+  lines.splice(at, 0, line);
+}
+
 export function editHome(html, path, post, date) {
   const lines = html.split('\n'), at = lines.findIndex(line => has(line, path));
   const line = post && `        <li><span class="date">${date.replaceAll('-', '.')}</span>${card(post, path)}`;
-  if (at >= 0) lines.splice(at, 1, ...(line ? [line] : []));
-  else if (line) {
+  if (at >= 0 && line && dayIn(lines[at]) === dayIn(line)) { lines[at] = line; return lines.join('\n'); }
+  if (at >= 0) lines.splice(at, 1);
+  if (line) {
     const top = lines.findIndex(l => l.trim() === '<ul class="post-list">');
     if (top < 0) throw new Error('블로그 첫 화면의 글 목록을 찾지 못했어요.');
-    lines.splice(top + 1, 0, line);
+    place(lines, top, line);
     const items = lines.flatMap((l, i) => (i > top && LINE.test(l) ? [i] : []));
     for (const i of items.slice(HOME_MAX).reverse()) lines.splice(i, 1);
   }
@@ -196,19 +212,35 @@ export function editHome(html, path, post, date) {
 export function editList(html, path, post, date) {
   const lines = html.split('\n'), at = lines.findIndex(line => has(line, path));
   const line = post && `        <li data-cat="${post.cat}"><span class="date">${date.slice(5).replace('-', '.')}</span>${card(post, path)}`;
+  const yearOf = l => /<h2 class="year">(\d{4})</.exec(l)?.[1], year = date?.slice(0, 4);
   if (at >= 0) {
-    lines.splice(at, 1, ...(line ? [line] : []));
-    // 그해의 글이 하나도 남지 않으면 연도 제목도 뺀다
-    if (!line && lines[at - 1]?.trim() === '<ul class="post-list">' && lines[at]?.trim() === '</ul>' && lines[at - 2]?.includes('class="year"')) {
-      lines.splice(at - 2, lines[at + 1]?.trim() ? 3 : 4);
-    }
-    return lines.join('\n');
+    const now = yearOf(lines.slice(0, at).findLast(yearOf) || '');
+    if (line && now === year && dayIn(lines[at]) === dayIn(line)) { lines[at] = line; return lines.join('\n'); }
+    lines.splice(at, 1);
   }
-  if (!line) return html;
-  const year = date.slice(0, 4), first = lines.findIndex(l => l.includes('<h2 class="year">'));
-  if (first < 0 || lines[first + 1]?.trim() !== '<ul class="post-list">') throw new Error('블로그의 전체 글 목록을 찾지 못했어요.');
-  if (lines[first].includes(`>${year}<`)) lines.splice(first + 2, 0, line);
-  else lines.splice(first, 0, `      <h2 class="year">${year}</h2>`, '      <ul class="post-list">', line, '      </ul>', '');
+  if (line) {
+    if (!lines.some(yearOf)) throw new Error('블로그의 전체 글 목록을 찾지 못했어요.');
+    let head = lines.findIndex(l => yearOf(l) === year);
+    if (head < 0) {
+      // 그해의 첫 글이면 연도 제목부터 만든다. 새해가 위로 온다
+      head = lines.findIndex(l => yearOf(l) < year);
+      const block = [`      <h2 class="year">${year}</h2>`, '      <ul class="post-list">', '      </ul>'];
+      if (head >= 0) lines.splice(head, 0, ...block, '');
+      else {
+        const end = lines.findLastIndex(l => l.trim() === '</ul>');
+        lines.splice(end + 1, 0, '', ...block);
+        head = end + 2;
+      }
+    }
+    if (lines[head + 1]?.trim() !== '<ul class="post-list">') throw new Error('블로그의 전체 글 목록을 찾지 못했어요.');
+    place(lines, head + 1, line);
+  }
+  // 글이 하나도 남지 않은 해는 제목도 뺀다
+  const empty = lines.findIndex((l, i) => yearOf(l) && lines[i + 1]?.trim() === '<ul class="post-list">' && lines[i + 2]?.trim() === '</ul>');
+  if (empty >= 0 && lines.filter(yearOf).length > 1) {
+    if (!lines[empty + 3]?.trim()) lines.splice(empty, 4);
+    else lines.splice(empty - 1, 4);
+  }
   return lines.join('\n');
 }
 

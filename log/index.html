@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=32">
+  <link rel="stylesheet" href="style.css?v=33">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=32"></script>
+  <script type="module" src="app.js?v=33"></script>
 </head>
 <body>
   <div class="wrap">
@@ -88,18 +88,30 @@
           </div>
         </div>
         <div id="blog-box" hidden>
-          <button type="button" id="blog-new" class="primary">새 글 쓰기</button>
-          <a id="blog-link" class="post-link" href="https://rangchoi.github.io/" target="_blank" rel="noopener noreferrer">내 블로그 열기 ↗</a>
+          <div id="blog-top" class="actions">
+            <a class="post-link" href="https://rangchoi.github.io/" target="_blank" rel="noopener noreferrer">내 블로그 열기 ↗</a>
+            <span class="gap"></span>
+            <button type="button" id="blog-new" class="primary">새 글 쓰기</button>
+          </div>
           <div id="blog-edit" hidden>
             <button type="button" id="blog-back" class="quiet">← 글 목록</button>
+            <details id="blog-related" hidden>
+              <summary></summary>
+              <p class="muted">비슷한 말이 나오는 메모예요. 여기서만 보이고 블로그에는 올라가지 않아요.</p>
+              <div id="blog-memos"></div>
+            </details>
             <div id="blog-fields">
               <input id="blog-title" type="text" aria-label="제목" placeholder="제목" autocomplete="off">
               <input id="blog-sub" type="text" aria-label="부제" placeholder="부제 (없어도 돼요)" autocomplete="off">
-              <div id="blog-cats" class="chips halves" role="group" aria-label="글 분류"></div>
-              <div id="blog-tools" class="chips quarters" role="group" aria-label="본문 꾸미기">
+              <div id="blog-meta">
+                <div id="blog-cats" class="chips halves" role="group" aria-label="글 분류"></div>
+                <input id="blog-date" class="day" type="date" aria-label="글 날짜">
+              </div>
+              <div id="blog-tools" class="chips fifths" role="group" aria-label="본문 꾸미기">
                 <button type="button" id="blog-head">소제목</button>
                 <button type="button" id="blog-bold">굵게</button>
                 <button type="button" id="blog-mark">형광펜</button>
+                <button type="button" id="blog-box-add">요약 박스</button>
                 <button type="button" id="blog-pic">사진</button>
               </div>
               <input id="blog-photo" type="file" accept="image/*" hidden>
@@ -112,10 +124,11 @@
               <button type="button" id="blog-preview">미리보기</button>
               <button type="button" id="blog-publish" class="primary">발행</button>
             </div>
+            <div id="blog-more"></div>
           </div>
         </div>
         <div class="actions">
-          <input id="date" type="date" aria-label="기록할 날짜">
+          <input id="date" class="day" type="date" aria-label="기록할 날짜">
           <button type="button" id="to-today" class="quiet" hidden>오늘로</button>
           <span id="status" role="status"></span>
           <button type="submit" id="save" class="primary">남기기</button>

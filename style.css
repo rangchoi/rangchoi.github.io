@@ -188,6 +188,13 @@ mark {
   padding: 0 2px;
 }
 
+/* TL;DR 요약 박스 */
+.post-body .tldr { margin: 0 0 2.2em; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--tag-bg); font-size: 15px; line-height: 1.7; }
+.post-body .tldr-title { margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
+.post-body .tldr > :last-child { margin-bottom: 0; }
+.post-body .tldr ul { margin: 0 0 6px; padding-left: 1.2em; }
+.post-body .tldr ul ul { margin: 0; }
+
 /* 소개 페이지 본문은 제목 바로 아래에서 시작 */
 .post-body.page { margin-top: 0; }
 

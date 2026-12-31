@@ -63,12 +63,13 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .chips button { background: var(--soft); font-size: var(--f14); min-height: 36px; }
 .chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 /* 가로 폭을 똑같이 나눠 채우는 버튼들 */
-.memos, .quarters, .thirds, .halves { display: grid; }
+.memos, .fifths, .quarters, .thirds, .halves { display: grid; }
 .memos { grid-template-columns: repeat(9, 1fr); }
+.fifths { grid-template-columns: repeat(5, 1fr); }
 .quarters { grid-template-columns: repeat(4, 1fr); }
 .thirds { grid-template-columns: repeat(3, 1fr); }
 .halves { grid-template-columns: repeat(2, 1fr); }
-.memos button, .quarters button, .thirds button, .halves button { padding: 0; }
+.memos button, .fifths button, .quarters button, .thirds button, .halves button { padding: 0; }
 @media (max-width: 600px) { .memos { grid-template-columns: repeat(5, 1fr); } .memos button:last-child { grid-column: span 2; } }
 #memos { margin-top: 12px; }
 #note-filters button:nth-child(-n+2) { grid-column: span 2; }
@@ -100,7 +101,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .meta button, .meta time { flex: none; white-space: nowrap; }
 .meta button:last-child { margin-right: -8px; }
 .text { white-space: pre-wrap; }
-#list .bullets, #routine-list .bullets { margin: 0; padding-left: 1.2em; list-style: disc; }
+#list .bullets, #routine-list .bullets, #blog-memos .bullets { margin: 0; padding-left: 1.2em; list-style: disc; }
 .bullets .in1 { margin-left: 1.2em; list-style: circle; }
 .bullets .in2 { margin-left: 2.4em; list-style: square; }
 #list .bullets li, #routine-list .bullets li { display: list-item; padding: 0; border: 0; font-size: inherit; }
@@ -118,7 +119,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 #tabs button[aria-pressed="true"] { color: var(--text); font-weight: 600; border-color: var(--accent); }
 #text { margin-top: 12px; }
 #text.one-line { min-height: 48px; }
-#date { width: auto; height: 44px; padding: 0 10px; font-size: var(--f15); }
+.day { width: auto; height: 44px; padding: 0 10px; font-size: var(--f15); }
 
 /* 사진 */
 #photo-box { margin-top: 12px; }
@@ -179,8 +180,17 @@ strong { font-weight: 700; }
 
 /* 블로그 */
 #blog-box { margin-top: 12px; }
-#blog-new { width: 100%; min-height: 48px; }
-#blog-link { display: block; width: fit-content; margin-top: 4px; padding: 10px 0; }
+#blog-top .post-link { padding: 10px 0; }
+#blog-meta { display: flex; align-items: center; gap: 8px; }
+#blog-cats { flex: 1; }
+#blog-cats button { min-height: 44px; }
+#blog-related { margin-bottom: 8px; }
+#blog-related summary { min-height: 44px; line-height: 44px; color: var(--muted); font-size: var(--f15); cursor: pointer; }
+#blog-memos details { border-top: 1px solid var(--line); }
+#blog-memos summary { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+#blog-memos .kind { margin-right: 6px; }
+#blog-memos .text { padding-bottom: 12px; }
+#blog-more { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
 #blog-title { font-weight: 600; }
 #blog-fields { display: grid; gap: 8px; }
 #blog-fields .chips { margin-top: 0; }
@@ -189,10 +199,12 @@ strong { font-weight: 700; }
 #blog-msg { margin-top: 8px; }
 #blog-msg.bad { color: var(--bad); }
 #blog-msg a, .post-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-#list > ul { margin-top: 28px; }
-.post-title { font-weight: 600; }
+#list > ul { margin-top: 16px; }
+#list li.row { padding: 0; }
+.row button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; color: var(--text); text-align: left; }
+.row .post-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.row time { flex: none; color: var(--muted); font-size: var(--f14); font-variant-numeric: tabular-nums; }
 .post-link { font-size: var(--f14); }
-.kind.live { --h: 145; --s: 50%; }
 
 /* 주간 표 */
 .week h2 { display: flex; gap: 8px; align-items: baseline; }

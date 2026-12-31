@@ -1,6 +1,7 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=32';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=32';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=32';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=33';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=33';
+import { related } from './related.js?v=33';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=33';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -68,7 +69,7 @@ let editingRoutines = false;
 let openNote = null; // 쓰고 있는 루틴 메모 { day, name, text, id?, time?, written? }
 let control = { area: 'life' }; // 쓰던 통제 노트 { area, text, cannot, can }
 let noteFilter = {}; // 통제 노트 모아 보기 { state, area }
-let post = null; // 열어 둔 블로그 글 { id, created, base, title, sub, cat, slug, text }. base와 saved는 마지막으로 저장한 때와 그 내용
+let post = null; // 열어 둔 블로그 글 { id, created, base, title, sub, cat, slug, text, date }. date가 비었으면 발행하는 날이다. base와 saved는 마지막으로 저장한 때와 그 내용
 let limit = PAGE;
 
 /* ---------- 화면 전환 ---------- */
@@ -791,7 +792,7 @@ function controlEditor(entry) {
       const text = (after.text || '').trim();
       next.after = after.result || text ? { result: after.result, text, written: next.after?.written || nowLocal() } : undefined;
     }
-    try { await change({ type: 'put', month: monthOf(entry), entry: next }); close(); }
+    try { await putMoved(next, note && session.edit.day); close(); }
     catch { status('이 기기에 저장하지 못했어요.', true); }
   } });
   if (note) form.append(...controlFields(note));
@@ -803,7 +804,7 @@ function controlEditor(entry) {
       field('이후 기록', el('textarea', { value: after.text || '', placeholder: '해보니 어땠는지', rows: 2, onkeydown: submitOnShortcut,
         oninput: event => { after.text = event.target.value; fit(event.target); draftSoon(); } })));
   }
-  form.append(el('div', { className: 'actions' },
+  form.append(el('div', { className: 'actions' }, ...(note ? [dayField(entry)] : []), el('span', { className: 'gap' }),
     el('button', { type: 'button', textContent: '취소', onclick: close }),
     el('button', { type: 'submit', className: 'primary', textContent: note ? '저장' : '후속 기록 저장' })));
   return form;
@@ -883,7 +884,7 @@ $('motto-save').onclick = async () => {
 
 /* ---------- 블로그 ---------- */
 
-const POST_KEYS = ['title', 'sub', 'cat', 'slug', 'text'];
+const POST_KEYS = ['title', 'sub', 'cat', 'slug', 'text', 'date'];
 const postEntry = id => entries().find(e => e.id === id);
 const postFields = from => Object.fromEntries(POST_KEYS.map(k => [k, from?.[k] || '']));
 const samePost = (a, b) => POST_KEYS.every(k => (a?.[k] || '') === (b?.[k] || ''));
@@ -916,23 +917,49 @@ function openPost(entry) {
 }
 
 function drawPost() {
-  $('blog-new').hidden = $('blog-link').hidden = Boolean(post);
+  $('blog-top').hidden = Boolean(post);
   $('blog-edit').hidden = !post;
   if (!post) return;
   const live = postEntry(post.id)?.live;
   for (const k of ['title', 'sub', 'text', 'slug']) if ($(`blog-${k}`).value !== post[k]) $(`blog-${k}`).value = post[k];
   $('blog-cats').replaceChildren(...CATS.map(([k, label]) => chip(label, post.cat === k, () => { post.cat = k; drawPost(); draftSoon(); postSoon(); })));
+  $('blog-date').max = today();
+  $('blog-date').value = post.date || live?.date || today();
   $('blog-slug').hidden = Boolean(live); // 한번 올린 글의 주소는 바꾸지 않는다
   $('blog-fields').hidden = previewing;
   $('blog-frame').hidden = !previewing;
   $('blog-preview').textContent = previewing ? '계속 쓰기' : '미리보기';
   $('blog-publish').textContent = live ? '고친 내용 올리기' : '발행';
   $('blog-publish').disabled = $('blog-preview').disabled = $('blog-back').disabled = publishing;
+  $('blog-more').replaceChildren(...(live ? [
+    el('a', { className: 'post-link', href: `${SITE}/${live.path}`, textContent: '블로그에서 보기 ↗', target: '_blank', rel: 'noopener noreferrer' }),
+    el('button', { type: 'button', textContent: '블로그에서 내리기', disabled: publishing, onclick: takeDown }),
+  ] : [el('span'), el('button', { type: 'button', textContent: '초안 삭제', disabled: publishing, onclick: deletePost })]));
+  drawRelated();
   fit($('blog-text'));
+}
+
+/* 글과 비슷한 메모. 보관한 메모는 빼고, 이 화면에서만 보인다 */
+let drawnRelated = '';
+function drawRelated() {
+  const memos = entries().filter(e => MEMOS.includes(kindOf(e)) && !e.archived && e.text);
+  const found = related(post.title, post.text, memos);
+  $('blog-related').hidden = !found.length;
+  const byId = new Map(memos.map(e => [e.id, e])), key = JSON.stringify([post.id, found.map(r => [r, byId.get(r.id)])]);
+  if (key === drawnRelated) return; // 펼쳐 둔 메모가 접히지 않게 한다
+  drawnRelated = key;
+  $('blog-related').querySelector('summary').textContent = `관련 메모 ${found.length}개`;
+  $('blog-memos').replaceChildren(...found.map(({ id, words }) => {
+    const e = byId.get(id), first = e.text.split('\n').find(line => line.trim()).replace(/^\s*[-•] +/, '');
+    return el('details', {},
+      el('summary', {}, ...kindsOf(e).map(k => el('span', { className: `kind ${k}`, textContent: KINDS[k].label })), ...inline(first)),
+      el('p', { className: 'muted', textContent: `${e.created.slice(0, 10).replaceAll('-', '.')} · 겹치는 말: ${words.join(', ')}` }), body(e.text));
+  }));
 }
 
 // 다른 기기에서 고친 글이 들어왔고 여기서는 손대지 않았으면 새 내용으로 바꾼다
 function refreshPost() {
+  drawRelated();
   const e = postEntry(post.id);
   if (!e || !post.saved || e.updated === post.base || !samePost(post, post.saved)) return;
   Object.assign(post, postFields(e), { base: e.updated, saved: postFields(e) });
@@ -994,6 +1021,14 @@ for (const k of ['title', 'sub', 'text', 'slug']) {
     postSoon();
   };
 }
+$('blog-date').onchange = () => {
+  if (!post) return;
+  const day = $('blog-date').value;
+  post.date = day && day <= today() ? day : '';
+  drawPost();
+  draftSoon();
+  postSoon();
+};
 $('blog-new').onclick = () => newPost();
 $('blog-back').onclick = closePost;
 
@@ -1011,7 +1046,18 @@ function highlight(area) {
   else area.setSelectionRange(from + 2, from + 2);
   area.dispatchEvent(new Event('input'));
 }
-for (const [id, act] of [['blog-head', area => bullet(area, HEAD_LINE)], ['blog-bold', area => mark(area, '**')], ['blog-mark', highlight]]) {
+// 커서가 있는 문단을 요약 박스로 만든다. 이미 박스면 푼다
+function summaryBox(area) {
+  const { value } = area, sign = '[요약] ';
+  const from = value.lastIndexOf('\n\n', area.selectionStart - 1);
+  const at = from < 0 ? 0 : from + 2;
+  const on = /^\[요약\] ?/.exec(value.slice(at))?.[0];
+  const caret = area.selectionEnd + (on ? -on.length : sign.length);
+  replace(area, at, at + (on || '').length, on ? '' : sign);
+  area.setSelectionRange(Math.max(at, caret), Math.max(at, caret));
+  area.dispatchEvent(new Event('input'));
+}
+for (const [id, act] of [['blog-box-add', summaryBox], ['blog-head', area => bullet(area, HEAD_LINE)], ['blog-bold', area => mark(area, '**')], ['blog-mark', highlight]]) {
   $(id).onmousedown = event => event.preventDefault(); // 본문에서 고른 글자가 풀리지 않게 한다
   $(id).onclick = () => act($('blog-text'));
 }
@@ -1060,7 +1106,7 @@ $('blog-preview').onclick = async () => {
     const [home, images] = await Promise.all([fetch('/index.html', { cache: 'no-cache' }).then(r => r.text()), postPhotos(p.text)]);
     if (p !== post) return;
     const live = postEntry(p.id)?.live;
-    $('blog-frame').srcdoc = pageHtml({ ...p, title: p.title.trim() || '제목 없음' }, { home, images, date: live?.date || today(), preview: true });
+    $('blog-frame').srcdoc = pageHtml({ ...p, title: p.title.trim() || '제목 없음' }, { home, images, date: p.date || live?.date || today(), preview: true });
     previewing = true;
     say();
     drawPost();
@@ -1098,7 +1144,7 @@ $('blog-publish').onclick = async () => {
   say('블로그에 올리는 중…');
   try {
     if ((await savePost()) === false) return;
-    const entry = postEntry(p.id), date = entry.live?.date || today();
+    const entry = postEntry(p.id), date = entry.date || entry.live?.date || today();
     const path = entry.live?.path || `posts/${date}-${slugOf(entry.slug) || entry.id.slice(0, 8)}.html`;
     const photos = await postPhotos(entry.text);
     await new Blog(session.store.token).publish({ ...entry, title: entry.title.trim(), sub: entry.sub.trim() }, { path, date, photos });
@@ -1108,33 +1154,44 @@ $('blog-publish').onclick = async () => {
   finally { publishing = false; if (kind === 'post') drawPost(); }
 };
 
-async function takeDown(entry) {
+async function takeDown() {
+  const p = post, entry = postEntry(p.id);
   if (publishing || !confirm(`“${entry.title}” 글을 블로그에서 내릴까요?\n초안은 여기에 남아요.`)) return;
   publishing = true;
-  status('블로그에서 내리는 중…');
+  drawPost();
+  say('블로그에서 내리는 중…');
   try {
     await new Blog(session.store.token).takeDown(entry);
     await setLive(entry.id, undefined);
-  } catch (e) { status(explainBlog(e), true); }
-  finally { publishing = false; }
+    if (p === post) say('내렸어요. 몇 분 안에 블로그에서 사라져요.');
+  } catch (e) { if (p === post) say(explainBlog(e), true); }
+  finally { publishing = false; if (kind === 'post') drawPost(); }
 }
 
-function postItem(entry, waiting) {
-  const { live } = entry, meta = el('div', { className: 'meta' },
-    el('span', { className: 'kinds' }, el('span', { className: `kind ${live ? 'live' : ''}`, textContent: !live ? '초안' : live.updated === entry.updated ? '발행됨' : '발행됨 · 안 올린 수정 있음' })),
-    el('time', { dateTime: entry.updated, textContent: entry.updated.slice(0, 10).replaceAll('-', '.') }), el('span', { className: 'gap' }));
-  if (waiting) meta.append(el('span', { textContent: '저장 대기' }));
-  meta.append(el('button', { type: 'button', textContent: '수정', onclick: () => openPost(entry) }));
-  meta.append(live
-    ? el('button', { type: 'button', textContent: '내리기', onclick: () => takeDown(entry) })
-    : el('button', { type: 'button', textContent: '삭제', onclick: () => {
-      if (!confirm('이 초안을 지울까요? 넣은 사진도 함께 지워져요.')) return;
-      change({ type: 'del', month: monthOf(entry), id: entry.id, photos: photosIn(entry.text) }).catch(() => status('지우지 못했어요.', true));
-    } }));
-  const li = el('li', {}, meta, el('p', { className: 'post-title', textContent: entry.title || '제목 없음' }));
-  if (entry.sub) li.append(el('p', { className: 'muted', textContent: entry.sub }));
-  if (live) li.append(el('a', { className: 'post-link', href: `${SITE}/${live.path}`, textContent: '블로그에서 보기', target: '_blank', rel: 'noopener noreferrer' }));
-  return li;
+async function deletePost() {
+  const p = post;
+  if (!confirm('이 초안을 지울까요? 넣은 사진도 함께 지워져요.')) return;
+  clearTimeout(postTimer);
+  await postSaving;
+  const entry = postEntry(p.id);
+  try {
+    if (entry) await change({ type: 'del', month: monthOf(entry), id: entry.id, photos: photosIn(`${entry.text}\n${p.text}`) });
+  } catch { say('지우지 못했어요.', true); return; }
+  post = null;
+  previewing = false;
+  drawPost();
+  render(true);
+  saveDraft().catch(() => {});
+}
+
+// 한 줄에 글 하나. 누르면 바로 고치는 화면이 열린다
+const postDay = entry => entry.date || entry.live?.date || entry.updated.slice(0, 10);
+function postItem(entry) {
+  const { live } = entry, note = !live ? '초안' : live.updated === entry.updated ? '' : '안 올린 수정';
+  return el('li', { className: 'row' }, el('button', { type: 'button', onclick: () => openPost(entry) },
+    el('span', { className: 'post-title', textContent: entry.title || '제목 없음' }),
+    ...(note ? [el('span', { className: `kind ${live ? 'todo' : ''}`, textContent: note })] : []),
+    el('time', { dateTime: postDay(entry), textContent: postDay(entry).replaceAll('-', '.') })));
 }
 
 /* ---------- 입력창 ---------- */
@@ -1230,6 +1287,27 @@ function startEdit(id, value) {
   return true;
 }
 
+// 고치는 화면의 날짜 칸
+function dayField(entry) {
+  return el('input', { type: 'date', className: 'day', value: session.edit.day || entry.created.slice(0, 10), max: today(), ariaLabel: '날짜',
+    onchange: event => {
+      const day = event.target.value;
+      if (!day || day > today()) event.target.value = session.edit.day || entry.created.slice(0, 10);
+      else { session.edit.day = day; draftSoon(); }
+    } });
+}
+
+// 고친 기록을 저장한다. 날짜를 바꿨으면 그 날짜로 옮기고, 실제로 쓴 시각은 written에 남긴다
+async function putMoved(entry, day = '') {
+  if (!day || day === entry.created.slice(0, 10)) return change({ type: 'put', month: monthOf(entry), entry });
+  const real = entry.written || entry.created, same = day === real.slice(0, 10);
+  const moved = { ...entry, created: same ? real : day + real.slice(10), written: same ? undefined : real };
+  if (monthOf(moved) === monthOf(entry)) return change({ type: 'put', month: monthOf(entry), entry: moved });
+  // 달이 바뀌면 파일도 바뀐다. 새 달에 먼저 넣고 나서 옛 달에서 빼, 중간에 끊겨도 사라지지 않게 한다
+  await change({ type: 'put', month: monthOf(moved), entry: { ...moved, id: crypto.randomUUID() } });
+  return change({ type: 'del', month: monthOf(entry), id: entry.id });
+}
+
 function editor(entry) {
   const area = el('textarea', { value: session.edit.text, ariaLabel: '기록 고치기' });
   const fixed = kindOf(entry) === 'photo';
@@ -1245,18 +1323,18 @@ function editor(entry) {
       event.preventDefault();
       const text = area.value.trim();
       if (!text && !entry.photo) return;
-      const next = chosen();
+      const next = chosen(), { day } = session.edit;
       try {
-        if (text !== entry.text || next.join() !== before.join()) {
-          await change({ type: 'put', month: monthOf(entry), entry: { ...entry, ...kindFields(next), text, updated: nowLocal() } });
+        if (text !== entry.text || next.join() !== before.join() || (day && day !== entry.created.slice(0, 10))) {
+          await putMoved({ ...entry, ...kindFields(next), text, updated: nowLocal() }, day);
         }
         close();
       } catch { status('이 기기에 저장하지 못했어요.', true); }
     },
-  }, pick, area, el('div', { className: 'actions' },
-    ...(fixed ? [] : [el('button', { type: 'button', className: 'quiet', textContent: '블로그 초안으로 가져가기', onclick: () => { const text = area.value; close(); newPost(text); } }), el('span', { className: 'gap' })]),
+  }, pick, area, el('div', { className: 'actions' }, dayField(entry), el('span', { className: 'gap' }),
     el('button', { type: 'button', textContent: '취소', onclick: close }),
     el('button', { type: 'submit', className: 'primary', textContent: '저장' })));
+  if (!fixed) form.append(el('button', { type: 'button', className: 'quiet', textContent: '블로그 초안으로 가져가기', onclick: () => { const text = area.value; close(); newPost(text); } }));
   area.oninput = () => { session.edit.text = area.value; fit(area); draftSoon(); };
   area.onkeydown = submitOnShortcut;
   return form;
@@ -1418,9 +1496,9 @@ function render(force = false) {
   $('more').hidden = found.length <= limit;
   $('empty').hidden = found.length > 0;
   if (kind === 'post') {
-    // 최근에 고친 글이 위로 온다
-    const recent = found.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
-    $('list').replaceChildren(el('ul', {}, ...recent.slice(0, limit).map(e => postItem(e, waiting.has(e.id)))));
+    // 초안이 맨 위, 그다음은 블로그와 같은 날짜 순서
+    const sorted = found.sort((a, b) => Boolean(a.live) - Boolean(b.live) || (postDay(a) < postDay(b) ? 1 : -1));
+    $('list').replaceChildren(el('ul', {}, ...sorted.slice(0, limit).map(postItem)));
     $('empty').textContent = inTab.length ? '찾는 글이 없어요.' : '아직 쓴 글이 없어요. 초안은 나만 볼 수 있고, 발행해야 블로그에 올라가요.';
     return;
   }
