@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=26"></script>
+  <script type="module" src="app.js?v=27"></script>
 </head>
 <body>
   <div class="wrap">
@@ -85,6 +85,32 @@
             </div>
             <p class="muted">빼도 지난 기록은 남아요. 오늘 이미 색을 고르거나 메모한 루틴은 내일부터 안 보여요.</p>
             <button type="button" id="routine-done" class="quiet">다 고쳤어요</button>
+          </div>
+        </div>
+        <div id="blog-box" hidden>
+          <button type="button" id="blog-new" class="primary">새 글 쓰기</button>
+          <div id="blog-edit" hidden>
+            <button type="button" id="blog-back" class="quiet">← 글 목록</button>
+            <div id="blog-fields">
+              <input id="blog-title" type="text" aria-label="제목" placeholder="제목" autocomplete="off">
+              <input id="blog-sub" type="text" aria-label="부제" placeholder="부제 (없어도 돼요)" autocomplete="off">
+              <div id="blog-cats" class="chips halves" role="group" aria-label="글 분류"></div>
+              <div id="blog-tools" class="chips quarters" role="group" aria-label="본문 꾸미기">
+                <button type="button" id="blog-head">소제목</button>
+                <button type="button" id="blog-bold">굵게</button>
+                <button type="button" id="blog-mark">형광펜</button>
+                <button type="button" id="blog-pic">사진</button>
+              </div>
+              <input id="blog-photo" type="file" accept="image/*" hidden>
+              <textarea id="blog-text" rows="12" aria-label="본문" placeholder="본문을 적어 보세요. 빈 줄을 넣으면 문단이 나뉘어요"></textarea>
+              <input id="blog-slug" type="text" aria-label="글 주소에 넣을 영어 이름" placeholder="글 주소 이름 (영어, 예: gap-time)" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <iframe id="blog-frame" title="블로그 미리보기" sandbox="allow-same-origin" hidden></iframe>
+            <p id="blog-msg" class="msg" role="status"></p>
+            <div class="actions">
+              <button type="button" id="blog-preview">미리보기</button>
+              <button type="button" id="blog-publish" class="primary">발행</button>
+            </div>
           </div>
         </div>
         <div class="actions">

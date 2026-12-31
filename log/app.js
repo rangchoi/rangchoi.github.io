@@ -1,5 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=26';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=26';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=27';
+import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=27';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=27';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -21,6 +22,7 @@ const KINDS = {
   routine: { label: '루틴' },
   control: { label: '통제 노트' },
   photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
+  post: { label: '블로그' },
 };
 const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
 const SCORES = [[3, '초록', '잘함'], [2, '노랑', '보통'], [1, '빨강', '못함']];
@@ -30,7 +32,8 @@ const FIELDS = [['text', '상황/배경/감정', '무슨 일이 있었는지'], 
 const RESULTS = [['done', '실행했어요'], ['part', '부분적으로'], ['not', '못 했어요']];
 const STATES = [['need', '후속 기록 필요'], ['had', '후속 기록 완료']];
 const nameOf = (pairs, key) => pairs.find(([k]) => k === key)?.[1] || '';
-const TABS = ['memo', 'routine', 'control', 'photo'];
+const TABS = ['memo', 'routine', 'control', 'photo', 'post'];
+const CATS = [['work', '일'], ['life', '삶']];
 const tabOf = k => (MEMOS.includes(k) ? 'memo' : k);
 // 없앤 모닝페이지(morning)로 쓴 글은 다짐으로 본다
 const known = k => (k === 'morning' ? 'resolve' : KINDS[k] ? k : 'memo');
@@ -64,6 +67,7 @@ let editingRoutines = false;
 let openNote = null; // 쓰고 있는 루틴 메모 { day, name, text, id?, time?, written? }
 let control = { area: 'life' }; // 쓰던 통제 노트 { area, text, cannot, can }
 let noteFilter = {}; // 통제 노트 모아 보기 { state, area }
+let post = null; // 열어 둔 블로그 글 { id, created, base, title, sub, cat, slug, text }. base와 saved는 마지막으로 저장한 때와 그 내용
 let limit = PAGE;
 
 /* ---------- 화면 전환 ---------- */
@@ -114,9 +118,11 @@ async function enter(vault, token) {
   delete texts.morning;
   openNote = draft?.note ? { day: today(), ...draft.note } : null;
   control = draft?.control || { area: 'life' };
+  post = draft?.post || null;
   picks = draft?.picks || [tabOf(last) === 'memo' ? last : 'memo'];
   kind = texts[tabOf(last)] && tabOf(last) !== 'memo' ? last : picks[0];
   if (last === 'control' && FIELDS.some(([f]) => control[f]?.trim())) kind = 'control';
+  if (last === 'post' && post) kind = 'post';
   $('text').value = texts[tabOf(kind)] || '';
   setKind(kind);
   if (!$('text').hidden) $('text').focus();
@@ -232,16 +238,18 @@ async function syncOnce(s) {
   const byMonth = Map.groupBy ? Map.groupBy(s.queue, q => q.op.month) : group(s.queue);
   for (const [month, items] of byMonth) {
     for (const { op } of items) {
-      if (op.type !== 'put' || !op.photo) continue;
+      if (!['put', 'photo'].includes(op.type) || !op.photo) continue;
       const data = await s.vault.get(`photo:${op.photo}`);
       if (data) await s.store.uploadPhoto(op.photo, data);
     }
     s.cache[month] = await s.store.commit(month, items.map(q => q.op));
     await s.vault.set('cache', s.cache);
     for (const { op } of items) {
-      if (op.type !== 'del' || !op.photo) continue;
-      await s.store.removePhoto(op.photo);
-      await kvDelete(`photo:${op.photo}`);
+      if (op.type !== 'del') continue;
+      for (const path of [op.photo, ...(op.photos || [])].filter(Boolean)) {
+        await s.store.removePhoto(path);
+        await kvDelete(`photo:${path}`);
+      }
     }
     await queueRemove(items.map(q => q.key));
   }
@@ -314,7 +322,7 @@ const routines = () => applyOps(session.cache.settings?.entries || [], opsFor(tr
 let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
-  if (!session || kind === 'routine' || saving) return;
+  if (!session || kind === 'routine' || kind === 'post' || saving) return;
   rollDay();
   if (kind === 'control') { saveControl(); return; }
   const chosen = kind, kinds = tabOf(kind) === 'memo' ? picks : [kind], text = $('text').value.trim();
@@ -350,8 +358,10 @@ $('compose').onsubmit = async event => {
 };
 
 function fit(area) {
+  const y = scrollY;
   area.style.height = 'auto';
   area.style.height = `${area.scrollHeight + 2}px`;
+  if (scrollY !== y) scrollTo(0, y); // 긴 글을 쓸 때 화면이 튀지 않게 한다
 }
 
 function submitOnShortcut(event) {
@@ -401,16 +411,17 @@ function replace(area, from, to, text) {
 }
 
 /* 커서가 있는 줄이나 고른 줄들을 글머리표로 바꾼다. 모두 글머리표면 푼다 */
-function bullet(area) {
+const BULLET_LINE = [/^( *)[-•] +/, '- '], HEAD_LINE = [/^( *)## +/, '## '];
+function bullet(area, [has, sign] = BULLET_LINE) {
   const { value, selectionStart, selectionEnd } = area;
   const from = value.lastIndexOf('\n', selectionStart - 1) + 1;
   const end = value.indexOf('\n', selectionEnd), to = end < 0 ? value.length : end;
-  const lines = value.slice(from, to).split('\n'), has = /^( *)[-•] +/;
+  const lines = value.slice(from, to).split('\n');
   const only = lines.length === 1;
   const off = lines.filter(line => only || line.trim()).every(line => has.test(line));
   const next = lines.map(line => {
     if (off) return line.replace(has, '$1');
-    return has.test(line) || !(only || line.trim()) ? line : line.replace(/^ */, '$&- ');
+    return has.test(line) || !(only || line.trim()) ? line : line.replace(/^ */, `$&${sign}`);
   }).join('\n');
   replace(area, from, to, next);
   if (only) area.selectionStart = area.selectionEnd = Math.max(from, selectionEnd + next.length - (to - from));
@@ -468,7 +479,7 @@ let draftTimer;
 function saveDraft() {
   clearTimeout(draftTimer);
   if (!session) return Promise.resolve();
-  return session.vault.set('draft', { texts: { ...texts, [tabOf(kind)]: $('text').value }, kind, picks, control, note: openNote, edit: session.edit });
+  return session.vault.set('draft', { texts: { ...texts, [tabOf(kind)]: $('text').value }, kind, picks, control, note: openNote, post, edit: session.edit });
 }
 function draftSoon() {
   clearTimeout(draftTimer);
@@ -488,6 +499,7 @@ function toggleButtons(box, kinds, active, choose) {
 function setKind(next) {
   const from = tabOf(kind), to = tabOf(next);
   if (from !== to) {
+    if (from === 'post') savePost();
     texts[from] = $('text').value;
     $('text').value = texts[to] || '';
     $('search').value = '';
@@ -505,9 +517,12 @@ function setKind(next) {
   $('photo-box').hidden = kind !== 'photo';
   $('routine-box').hidden = kind !== 'routine';
   $('control-box').hidden = $('note-filters').hidden = kind !== 'control';
+  $('blog-box').hidden = kind !== 'post';
   if (kind === 'control') drawControl();
-  $('save').hidden = kind === 'routine';
-  $('text').hidden = kind === 'routine' || kind === 'control';
+  if (kind === 'post') drawPost();
+  $('save').hidden = kind === 'routine' || kind === 'post';
+  $('date').hidden = kind === 'post';
+  $('text').hidden = ['routine', 'control', 'post'].includes(kind);
   $('text').placeholder = KINDS[kind].hint || '';
   $('text').rows = kind === 'photo' ? 1 : 3;
   $('text').classList.toggle('one-line', kind === 'photo');
@@ -845,6 +860,262 @@ $('motto-save').onclick = async () => {
   } catch { status('이 기기에 저장하지 못했어요.', true); }
 };
 
+/* ---------- 블로그 ---------- */
+
+const POST_KEYS = ['title', 'sub', 'cat', 'slug', 'text'];
+const postEntry = id => entries().find(e => e.id === id);
+const postFields = from => Object.fromEntries(POST_KEYS.map(k => [k, from?.[k] || '']));
+const samePost = (a, b) => POST_KEYS.every(k => (a?.[k] || '') === (b?.[k] || ''));
+const slugOf = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+let previewing = false, publishing = false;
+
+function say(text = '', bad = false, link = '') {
+  $('blog-msg').replaceChildren(text, ...(link ? [' ', el('a', { href: link, textContent: '글 보기', target: '_blank', rel: 'noopener noreferrer' })] : []));
+  $('blog-msg').classList.toggle('bad', bad);
+}
+
+function newPost(text = '') {
+  post = { id: crypto.randomUUID(), created: nowLocal(), ...postFields({ cat: 'life', text }) };
+  previewing = false;
+  say();
+  if (kind === 'post') { drawPost(); render(true); } else setKind('post');
+  draftSoon();
+  if (text) postSoon(); else $('blog-title').focus();
+  scrollTo(0, 0);
+}
+
+function openPost(entry) {
+  post = { id: entry.id, created: entry.created, base: entry.updated, saved: postFields(entry), ...postFields(entry) };
+  previewing = false;
+  say();
+  drawPost();
+  render(true);
+  draftSoon();
+  scrollTo(0, 0);
+}
+
+function drawPost() {
+  $('blog-new').hidden = Boolean(post);
+  $('blog-edit').hidden = !post;
+  if (!post) return;
+  const live = postEntry(post.id)?.live;
+  for (const k of ['title', 'sub', 'text', 'slug']) if ($(`blog-${k}`).value !== post[k]) $(`blog-${k}`).value = post[k];
+  $('blog-cats').replaceChildren(...CATS.map(([k, label]) => chip(label, post.cat === k, () => { post.cat = k; drawPost(); draftSoon(); postSoon(); })));
+  $('blog-slug').hidden = Boolean(live); // 한번 올린 글의 주소는 바꾸지 않는다
+  $('blog-fields').hidden = previewing;
+  $('blog-frame').hidden = !previewing;
+  $('blog-preview').textContent = previewing ? '계속 쓰기' : '미리보기';
+  $('blog-publish').textContent = live ? '고친 내용 올리기' : '발행';
+  $('blog-publish').disabled = $('blog-preview').disabled = $('blog-back').disabled = publishing;
+  fit($('blog-text'));
+}
+
+// 다른 기기에서 고친 글이 들어왔고 여기서는 손대지 않았으면 새 내용으로 바꾼다
+function refreshPost() {
+  const e = postEntry(post.id);
+  if (!e || !post.saved || e.updated === post.base || !samePost(post, post.saved)) return;
+  Object.assign(post, postFields(e), { base: e.updated, saved: postFields(e) });
+  drawPost();
+}
+
+/* 초안은 잠시 멈추거나, 목록으로 가거나, 앱을 벗어날 때 기록 저장소에 넣는다 */
+let postTimer, postSaving = Promise.resolve();
+function postSoon() {
+  clearTimeout(postTimer);
+  postTimer = setTimeout(savePost, 20 * 1000);
+}
+function savePost() {
+  clearTimeout(postTimer);
+  const p = post;
+  if (!p || !session) return postSaving;
+  return (postSaving = postSaving.then(() => putPost(p)));
+}
+async function putPost(p) {
+  const e = postEntry(p.id), fields = postFields(p);
+  if (samePost(e, p) || (!e && !['title', 'sub', 'text'].some(k => p[k].trim()))) return true;
+  const now = nowLocal();
+  let entry = { ...e, id: p.id, created: p.created, kind: 'post', ...fields, updated: now };
+  if (e && e.updated !== p.base) {
+    // 다른 기기에서도 고쳤으면 어느 쪽도 잃지 않게 새 초안으로 남긴다
+    entry = { id: crypto.randomUUID(), created: now, kind: 'post', ...fields, title: `${fields.title} (겹친 글)`.trim(), updated: now };
+    p.title = entry.title;
+    if (p === post) say('다른 기기에서도 이 글을 고쳤어요. 여기서 쓴 글은 새 초안으로 따로 남겼어요.', true);
+  }
+  const before = { id: p.id, created: p.created, base: p.base, saved: p.saved };
+  Object.assign(p, { id: entry.id, created: entry.created, base: now, saved: postFields(entry) });
+  try {
+    await change({ type: 'put', month: monthOf(entry), entry });
+    saveDraft().catch(() => {});
+    if (p === post && kind === 'post') drawPost();
+    return true;
+  } catch {
+    Object.assign(p, before);
+    status('이 기기에 저장하지 못했어요. 쓰던 글은 그대로 있어요.', true);
+    return false;
+  }
+}
+
+async function closePost() {
+  if ((await savePost()) === false) return;
+  post = null;
+  previewing = false;
+  drawPost();
+  render(true);
+  saveDraft().catch(() => {});
+}
+
+for (const k of ['title', 'sub', 'text', 'slug']) {
+  $(`blog-${k}`).oninput = () => {
+    if (!post) return;
+    post[k] = $(`blog-${k}`).value;
+    if (k === 'text') fit($('blog-text'));
+    draftSoon();
+    postSoon();
+  };
+}
+$('blog-new').onclick = () => newPost();
+$('blog-back').onclick = closePost;
+
+/* 본문 꾸미기 */
+function highlight(area) {
+  const { value } = area, sign = '==';
+  let from = area.selectionStart, to = area.selectionEnd;
+  while (from < to && /\s/.test(value[from])) from++;
+  while (from < to && /\s/.test(value[to - 1])) to--;
+  if (value.slice(from - 2, from) === sign && value.slice(to, to + 2) === sign) { from -= 2; to += 2; }
+  const picked = value.slice(from, to), on = picked.length >= 4 && picked.startsWith(sign) && picked.endsWith(sign);
+  const next = on ? picked.slice(2, -2) : picked.split('\n').map(line => (line.trim() ? sign + line + sign : line)).join('\n') || sign + sign;
+  replace(area, from, to, next);
+  if (picked) area.setSelectionRange(from, from + next.length);
+  else area.setSelectionRange(from + 2, from + 2);
+  area.dispatchEvent(new Event('input'));
+}
+for (const [id, act] of [['blog-head', area => bullet(area, HEAD_LINE)], ['blog-bold', area => mark(area, '**')], ['blog-mark', highlight]]) {
+  $(id).onmousedown = event => event.preventDefault(); // 본문에서 고른 글자가 풀리지 않게 한다
+  $(id).onclick = () => act($('blog-text'));
+}
+$('blog-pic').onclick = () => $('blog-photo').click();
+$('blog-photo').onchange = async event => {
+  const file = event.target.files[0], p = post, area = $('blog-text');
+  event.target.value = '';
+  if (!file || !p) return;
+  say('사진 준비 중…');
+  try {
+    const { data } = await shrink(file), path = `photos/${today().slice(0, 4)}/${crypto.randomUUID()}.jpg`;
+    await session.vault.set(`photo:${path}`, data);
+    await change({ type: 'photo', month: p.created.slice(0, 7), photo: path });
+    if (p !== post) return;
+    const at = area.selectionEnd, { value } = area;
+    const before = !at || value.slice(0, at).endsWith('\n\n') ? '' : value[at - 1] === '\n' ? '\n' : '\n\n';
+    const after = value.slice(at).startsWith('\n\n') ? '' : value[at] === '\n' ? '\n' : '\n\n';
+    replace(area, at, at, `${before}![](${path})${after}`);
+    area.dispatchEvent(new Event('input'));
+    say('사진을 넣었어요. [ ] 안에 글을 쓰면 사진 설명이 돼요.');
+  } catch { say('이 사진은 열 수 없어요. JPG나 PNG로 바꿔서 골라 주세요.', true); }
+};
+
+// 본문에 들어간 사진을 모은다: 경로 → { data, width }
+async function postPhotos(text) {
+  const out = new Map();
+  for (const path of photosIn(text)) {
+    let data = await session.vault.get(`photo:${path}`);
+    if (!data) {
+      data = await session.store.readPhoto(path);
+      session.vault.set(`photo:${path}`, data).catch(() => {});
+    }
+    const img = new Image(), src = `data:image/jpeg;base64,${data}`;
+    await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('본문의 사진 하나를 열지 못했어요.')); img.src = src; });
+    out.set(path, { data, src, width: img.naturalWidth });
+  }
+  return out;
+}
+
+$('blog-preview').onclick = async () => {
+  if (previewing) { previewing = false; say(); drawPost(); return; }
+  const p = post;
+  savePost();
+  say('미리보기 만드는 중…');
+  try {
+    const [home, images] = await Promise.all([fetch('/index.html', { cache: 'no-cache' }).then(r => r.text()), postPhotos(p.text)]);
+    if (p !== post) return;
+    const live = postEntry(p.id)?.live;
+    $('blog-frame').srcdoc = pageHtml({ ...p, title: p.title.trim() || '제목 없음' }, { home, images, date: live?.date || today(), preview: true });
+    previewing = true;
+    say();
+    drawPost();
+    scrollTo(0, 0);
+  } catch (e) { say(explain(e), true); }
+};
+function fitFrame() {
+  const root = $('blog-frame').contentDocument?.querySelector('.wrap');
+  if (root) $('blog-frame').style.height = `${Math.ceil(root.getBoundingClientRect().height) + 2}px`;
+}
+$('blog-frame').onload = () => { fitFrame(); setTimeout(fitFrame, 500); };
+window.addEventListener('resize', () => { if (previewing) fitFrame(); });
+
+function explainBlog(e) {
+  if (e instanceof ApiError && !e.rateLimited && [403, 404].includes(e.status)) {
+    return `이 기기의 토큰으로는 블로그에 올릴 수 없어요. GitHub의 토큰 설정에서 ${BLOG} 저장소를 추가해 주세요. 초안은 그대로 있어요.`;
+  }
+  return explain(e);
+}
+
+// 올린 결과를 초안에 적어 둔다. 그사이 고친 내용이 있어도 덮어쓰지 않는다
+const setLive = (id, live) => {
+  const e = postEntry(id);
+  return change({ type: 'put', month: monthOf(e), entry: { ...e, live } });
+};
+
+$('blog-publish').onclick = async () => {
+  const p = post;
+  if (!p || publishing) return;
+  if (!p.title.trim() || !p.text.trim()) { say('제목과 본문을 적어 주세요.', true); return; }
+  const old = postEntry(p.id)?.live;
+  if (!confirm(old ? '고친 내용을 블로그에 올릴까요?' : `“${p.title.trim()}” 글을 블로그에 발행할까요?\n누구나 볼 수 있게 돼요.`)) return;
+  publishing = true;
+  drawPost();
+  say('블로그에 올리는 중…');
+  try {
+    if ((await savePost()) === false) return;
+    const entry = postEntry(p.id), date = entry.live?.date || today();
+    const path = entry.live?.path || `posts/${date}-${slugOf(entry.slug) || entry.id.slice(0, 8)}.html`;
+    const photos = await postPhotos(entry.text);
+    await new Blog(session.store.token).publish({ ...entry, title: entry.title.trim(), sub: entry.sub.trim() }, { path, date, photos });
+    await setLive(entry.id, { path, date, updated: entry.updated });
+    if (p === post) say('올렸어요. 몇 분 안에 블로그에 보여요.', false, `${SITE}/${path}`);
+  } catch (e) { if (p === post) say(explainBlog(e), true); }
+  finally { publishing = false; if (kind === 'post') drawPost(); }
+};
+
+async function takeDown(entry) {
+  if (publishing || !confirm(`“${entry.title}” 글을 블로그에서 내릴까요?\n초안은 여기에 남아요.`)) return;
+  publishing = true;
+  status('블로그에서 내리는 중…');
+  try {
+    await new Blog(session.store.token).takeDown(entry);
+    await setLive(entry.id, undefined);
+  } catch (e) { status(explainBlog(e), true); }
+  finally { publishing = false; }
+}
+
+function postItem(entry, waiting) {
+  const { live } = entry, meta = el('div', { className: 'meta' },
+    el('span', { className: 'kinds' }, el('span', { className: `kind ${live ? 'live' : ''}`, textContent: !live ? '초안' : live.updated === entry.updated ? '발행됨' : '발행됨 · 안 올린 수정 있음' })),
+    el('time', { dateTime: entry.updated, textContent: entry.updated.slice(0, 10).replaceAll('-', '.') }), el('span', { className: 'gap' }));
+  if (waiting) meta.append(el('span', { textContent: '저장 대기' }));
+  meta.append(el('button', { type: 'button', textContent: '수정', onclick: () => openPost(entry) }));
+  meta.append(live
+    ? el('button', { type: 'button', textContent: '내리기', onclick: () => takeDown(entry) })
+    : el('button', { type: 'button', textContent: '삭제', onclick: () => {
+      if (!confirm('이 초안을 지울까요? 넣은 사진도 함께 지워져요.')) return;
+      change({ type: 'del', month: monthOf(entry), id: entry.id, photos: photosIn(entry.text) }).catch(() => status('지우지 못했어요.', true));
+    } }));
+  const li = el('li', {}, meta, el('p', { className: 'post-title', textContent: entry.title || '제목 없음' }));
+  if (entry.sub) li.append(el('p', { className: 'muted', textContent: entry.sub }));
+  if (live) li.append(el('a', { className: 'post-link', href: `${SITE}/${live.path}`, textContent: '블로그에서 보기', target: '_blank', rel: 'noopener noreferrer' }));
+  return li;
+}
+
 /* ---------- 입력창 ---------- */
 
 $('text').oninput = () => { fit($('text')); draftSoon(); };
@@ -883,7 +1154,7 @@ $('more').onclick = () => { limit += PAGE; render(true); };
 const dayFormat = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
 
 // **굵게**, *기울임*, 주소를 보이는 모양으로 바꾼다
-const INLINE = /(https?:\/\/[^\s<>"]+)|\*\*\*([^\s*](?:.*?\S)?)\*\*\*|\*\*([^\s*](?:.*?\S)?)\*\*|\*([^\s*](?:[^*\n]*[^\s*])?)\*/g;
+const INLINE = /(https?:\/\/[^\s<>"]+)|\*\*\*([^\s*](?:.*?\S)??)\*\*\*|\*\*([^\s*](?:.*?\S)??)\*\*|\*([^\s*](?:[^*\n]*[^\s*])?)\*/g;
 function inline(text) {
   const out = [];
   let at = 0;
@@ -962,6 +1233,7 @@ function editor(entry) {
       } catch { status('이 기기에 저장하지 못했어요.', true); }
     },
   }, pick, area, el('div', { className: 'actions' },
+    ...(fixed ? [] : [el('button', { type: 'button', className: 'quiet', textContent: '블로그 초안으로 가져가기', onclick: () => { const text = area.value; close(); newPost(text); } }), el('span', { className: 'gap' })]),
     el('button', { type: 'button', textContent: '취소', onclick: close }),
     el('button', { type: 'submit', className: 'primary', textContent: '저장' })));
   area.oninput = () => { session.edit.text = area.value; fit(area); draftSoon(); };
@@ -1098,6 +1370,9 @@ function render(force = false) {
   const all = entries();
   renderRoutines(all, force);
   if (kind === 'control') { drawMotto(); drawNoteFilters(); }
+  const writing = kind === 'post' && post;
+  $('find').hidden = $('list').hidden = Boolean(writing);
+  if (writing) { $('archive').hidden = $('empty').hidden = $('more').hidden = true; refreshPost(); return; }
   // 고치는 중에 동기화가 끝나도 입력창을 새로 그리지 않는다
   if (!force && document.querySelector('.editor')) return;
 
@@ -1112,13 +1387,22 @@ function render(force = false) {
   if (!inArchive && $('more').nextElementSibling !== $('archive')) $('more').after($('archive'));
   $('archive').textContent = inArchive ? '아카이브 보는 중 · 메모로 돌아가기' : `아카이브 ${tab.filter(e => e.archived).length}개`;
   const found = inTab.filter(e => {
-    const text = [e.text, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text]), ...(kind === 'control' ? noteWords(e) : [])].join(' ').toLowerCase();
+    const text = [e.text, e.title, e.sub, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text]), ...(kind === 'control' ? noteWords(e) : [])].join(' ').toLowerCase();
     return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && (kind !== 'control' || noteMatches(e)) && words.every(w => text.includes(w) || text.replaceAll('*', '').includes(w));
   });
 
   if (kind === 'routine') { renderWeeks(inTab, found, words); return; }
 
   const waiting = new Set(session.queue.map(q => q.op.entry?.id || q.op.id));
+  $('more').hidden = found.length <= limit;
+  $('empty').hidden = found.length > 0;
+  if (kind === 'post') {
+    // 최근에 고친 글이 위로 온다
+    const recent = found.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
+    $('list').replaceChildren(el('ul', {}, ...recent.slice(0, limit).map(e => postItem(e, waiting.has(e.id)))));
+    $('empty').textContent = inTab.length ? '찾는 글이 없어요.' : '아직 쓴 글이 없어요. 초안은 나만 볼 수 있고, 발행해야 블로그에 올라가요.';
+    return;
+  }
   const days = new Map();
   for (const e of found.slice(0, limit)) {
     const day = e.created.slice(0, 10);
@@ -1130,15 +1414,13 @@ function render(force = false) {
     el('ul', {}, ...list.map(e => (kind === 'control' ? controlItem(e, waiting.has(e.id), words.length > 0) : item(e, waiting.has(e.id))))))));
   document.querySelectorAll('.editor textarea').forEach(fit);
 
-  $('empty').hidden = found.length > 0;
   $('empty').textContent = inTab.length ? '찾는 기록이 없어요.' : memo && inArchive ? '아직 보관한 메모가 없어요. 메모의 보관 버튼을 누르면 여기로 옮겨져요.' : '아직 기록이 없어요. 위에 첫 기록을 적어 보세요.';
-  $('more').hidden = found.length <= limit;
 }
 
 /* ---------- 앱이 가려지거나 돌아올 때 ---------- */
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveDraft().catch(() => {});
+  if (document.hidden) { saveDraft().catch(() => {}); savePost(); }
   else { rollDay(); sync(); checkUpdate(); }
 });
 window.addEventListener('online', sync);
@@ -1160,7 +1442,7 @@ setInterval(() => {
   if (session.queue.length && $('renew').hidden) sync();
 }, 60 * 1000);
 $('update').onclick = async () => {
-  await saveDraft().catch(() => {});
+  await Promise.all([saveDraft().catch(() => {}), savePost()]);
   location.reload();
 };
 
