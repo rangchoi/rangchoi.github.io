@@ -107,10 +107,23 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 
 /* 루틴 */
 #routine-box { margin-top: 8px; }
-#routine-list { list-style: none; margin: 0; padding: 0; }
-#routine-list label { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+#routine-list, #routine-names, .notes { list-style: none; margin: 0; padding: 0; }
+.routine-row, #routine-names li { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+.routine-row button, #routine-names button { margin-right: -12px; }
+.routine-row label { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 #routine-list input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
-#routine-form label { display: block; margin: 8px 0; font-size: 15px; }
+#routine-new { display: flex; gap: 8px; margin: 8px 0; }
+#routine-new button { flex: none; height: 48px; }
+.notes li { display: flex; gap: 8px; align-items: baseline; font-size: 15px; }
+#list .notes li { padding: 0; border: 0; }
+.notes time { flex: none; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.notes time:empty { display: none; }
+.notes span { flex: 1; white-space: pre-wrap; }
+.notes button { flex: none; padding: 0 6px; font-size: 14px; }
+#routine-list .notes, .note-form { padding-left: 34px; }
+.note-form { padding-bottom: 12px; }
+.note-form .one-line { min-height: 48px; }
+.note-name { margin-top: 8px; font-weight: 600; font-size: 15px; }
 .editor textarea { margin-top: 8px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }

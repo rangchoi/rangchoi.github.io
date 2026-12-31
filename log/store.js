@@ -31,12 +31,21 @@ export function applyOps(entries, ops) {
   const byId = new Map(entries.map(e => [e.id, e]));
   for (const op of ops) {
     if (op.type === 'put') byId.set(op.entry.id, op.entry);
-    else if (op.type === 'check') {
-      // 루틴은 항목 하나씩 합쳐서, 다른 기기에서 체크한 것을 덮어쓰지 않는다
+    else if (op.type === 'check' || op.type === 'note') {
+      // 루틴은 체크와 메모를 하나씩 합쳐서, 다른 기기에서 남긴 것을 덮어쓰지 않는다
       const old = byId.get(op.id) || { id: op.id, created: op.created, kind: 'routine', text: '', done: [] };
-      const done = old.done.filter(name => name !== op.name);
-      if (op.done) done.push(op.name);
-      byId.set(op.id, { ...old, items: op.items, done });
+      const next = { ...old, items: op.items };
+      if (op.type === 'check') {
+        next.done = old.done.filter(name => name !== op.name);
+        if (op.done) next.done.push(op.name);
+      } else {
+        next.notes = [...(old.notes || []).filter(n => n.id !== op.note.id), op.note]
+          .sort((a, b) => Date.parse(a.written) - Date.parse(b.written));
+      }
+      byId.set(op.id, next);
+    } else if (op.type === 'unnote') {
+      const old = byId.get(op.id);
+      if (old) byId.set(op.id, { ...old, notes: (old.notes || []).filter(n => n.id !== op.note) });
     } else if (op.type === 'del') byId.delete(op.id);
   }
   return [...byId.values()].sort((a, b) => Date.parse(a.created) - Date.parse(b.created) || (a.id < b.id ? -1 : 1));

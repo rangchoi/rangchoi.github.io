@@ -1,5 +1,5 @@
 // 앱 화면만 보관해 오프라인에서도 열리게 한다. 기록과 GitHub 응답은 여기에 저장하지 않는다.
-const V = '?v=13';
+const V = '?v=14';
 const CACHE = 'rangchoi-log-shell' + V;
 const SHELL = ['./', 'app.js' + V, 'store.js' + V, 'vault.js' + V, 'style.css' + V, 'manifest.webmanifest', 'icon-192.png'];
 

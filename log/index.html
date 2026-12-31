@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=14"></script>
 </head>
 <body>
   <div class="wrap">
@@ -62,11 +62,15 @@
         <textarea id="text" rows="3" aria-label="새 기록"></textarea>
         <div id="routine-box" hidden>
           <ul id="routine-list"></ul>
-          <button type="button" id="routine-edit" class="quiet">루틴 목록 고치기</button>
+          <button type="button" id="routine-edit" class="quiet">루틴 추가하거나 빼기</button>
           <div id="routine-form" hidden>
-            <label for="routine-names">매일 하고 싶은 루틴을 한 줄에 하나씩 적어 주세요.</label>
-            <textarea id="routine-names" placeholder="물 마시기&#10;스트레칭&#10;책 10쪽 읽기"></textarea>
-            <div class="actions"><button type="button" id="routine-save" class="primary">목록 저장</button></div>
+            <ul id="routine-names"></ul>
+            <div id="routine-new">
+              <input id="routine-name" type="text" aria-label="새 루틴" placeholder="새 루틴 (예: 운동, 식습관)" autocomplete="off" enterkeyhint="done">
+              <button type="button" id="routine-add" class="primary">추가</button>
+            </div>
+            <p class="muted">빼도 지난 기록은 남아요. 오늘 이미 체크하거나 메모한 루틴은 내일부터 안 보여요.</p>
+            <button type="button" id="routine-done" class="quiet">다 고쳤어요</button>
           </div>
         </div>
         <div class="actions">
