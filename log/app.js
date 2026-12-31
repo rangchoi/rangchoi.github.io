@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=38';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=38';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=38';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=39';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=39';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=39';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -1141,9 +1141,14 @@ async function deletePost() {
 
 // 한 줄에 글 하나. 누르면 바로 고치는 화면이 열린다
 const postDay = entry => entry.date || entry.live?.date || entry.updated.slice(0, 10);
-function postItem(entry) {
+// 블로그와 같은 순서. 초안이 맨 위, 그다음은 최신 글부터
+const byPost = (a, b) => Boolean(a.live) - Boolean(b.live) || postDay(b).localeCompare(postDay(a)) || Date.parse(b.created) - Date.parse(a.created);
+// 가장 먼저 쓴 글이 1번이라, 새 글이 생겨도 번호가 밀리지 않는다. 초안에는 번호가 없다
+const postNumbers = () => new Map(entries().filter(e => kindOf(e) === 'post' && e.live).sort(byPost).reverse().map((e, i) => [e.id, i + 1]));
+function postItem(entry, number) {
   const { live } = entry, note = !live ? '초안' : live.updated === entry.updated ? '' : '안 올린 수정';
   return el('li', { className: 'row' }, el('button', { type: 'button', onclick: () => openPost(entry) },
+    el('span', { className: 'num', textContent: number || '' }),
     el('span', { className: 'post-title', textContent: entry.title || '제목 없음' }),
     ...(note ? [el('span', { className: `kind ${live ? 'todo' : ''}`, textContent: note })] : []),
     el('time', { dateTime: postDay(entry), textContent: postDay(entry).replaceAll('-', '.') })));
@@ -1452,8 +1457,8 @@ function render(force = false) {
   $('empty').hidden = found.length > 0;
   if (kind === 'post') {
     // 초안이 맨 위, 그다음은 블로그와 같은 날짜 순서
-    const sorted = found.sort((a, b) => Boolean(a.live) - Boolean(b.live) || postDay(b).localeCompare(postDay(a)) || Date.parse(b.created) - Date.parse(a.created));
-    $('list').replaceChildren(el('ul', {}, ...sorted.slice(0, limit).map(postItem)));
+    const sorted = found.sort(byPost), numbers = postNumbers();
+    $('list').replaceChildren(el('ul', {}, ...sorted.slice(0, limit).map(e => postItem(e, numbers.get(e.id)))));
     $('empty').textContent = inTab.length ? '찾는 글이 없어요.' : '아직 쓴 글이 없어요. 초안은 나만 볼 수 있고, 발행해야 블로그에 올라가요.';
     return;
   }

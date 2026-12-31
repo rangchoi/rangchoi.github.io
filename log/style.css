@@ -193,6 +193,7 @@ strong { font-weight: 700; }
 #list > ul { margin-top: 16px; }
 #list li.row { padding: 0; }
 .row button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; color: var(--text); text-align: left; }
+.row .num { flex: none; min-width: 1.4em; color: var(--muted); font-size: var(--f14); font-variant-numeric: tabular-nums; }
 .row .post-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .row time { flex: none; color: var(--muted); font-size: var(--f14); font-variant-numeric: tabular-nums; }
 .post-link { font-size: var(--f14); }
