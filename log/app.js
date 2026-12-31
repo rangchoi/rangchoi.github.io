@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=11';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=11';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=12';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=12';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -46,6 +46,7 @@ const el = (tag, props = {}, ...children) => {
 let session = null; // { vault, store, cache: {월: {sha, entries}}, queue: [{key, op}], edit }
 let kind = 'memo'; // 지금 탭의 종류. 메모 탭에서는 picks의 첫 번째
 let picks = ['memo'];
+let filters = []; // 모아 볼 메모 종류. 비어 있으면 모두
 let texts = {}; // 탭마다 따로 두는 쓰던 글
 let picked = null; // 올리려고 고른 사진 { data, size }
 let editingRoutines = false;
@@ -84,7 +85,8 @@ async function enter(vault, token) {
   const draft = await vault.get('draft');
   s.edit = draft?.edit || null;
   session = s;
-  $('search').value = $('filter').value = '';
+  $('search').value = '';
+  setFilters([], false);
   $('date').value = $('date').max = today();
   setPhoto(null);
   limit = PAGE;
@@ -347,7 +349,8 @@ function setKind(next) {
   if (from !== to) {
     texts[from] = $('text').value;
     $('text').value = texts[to] || '';
-    $('search').value = $('filter').value = '';
+    $('search').value = '';
+    setFilters([], false);
     limit = PAGE;
   }
   kind = next;
@@ -466,7 +469,24 @@ $('routine-names').oninput = () => fit($('routine-names'));
 $('text').oninput = () => { fit($('text')); draftSoon(); };
 $('text').onkeydown = submitOnShortcut;
 $('search').oninput = () => { limit = PAGE; render(true); };
-$('filter').onchange = () => { limit = PAGE; render(true); };
+
+function setFilters(next, open) {
+  filters = MEMOS.filter(k => next.includes(k));
+  $('filter').textContent = !filters.length ? '모든 메모' : KINDS[filters[0]].label + (filters.length > 1 ? ` 외 ${filters.length - 1}개` : '');
+  $('filter').setAttribute('aria-expanded', String(open));
+  $('filter-box').hidden = !open;
+  $('filter-clear').hidden = !filters.length;
+  toggleButtons($('filters'), MEMOS, filters, k => refilter(filters.includes(k) ? filters.filter(x => x !== k) : [...filters, k]));
+}
+
+function refilter(next) {
+  setFilters(next, true);
+  limit = PAGE;
+  render(true);
+}
+
+$('filter').onclick = () => setFilters(filters, $('filter-box').hidden);
+$('filter-clear').onclick = () => refilter([]);
 $('more').onclick = () => { limit += PAGE; render(true); };
 
 /* ---------- 목록 그리기 ---------- */
@@ -557,7 +577,7 @@ function item(entry, waiting) {
   const li = el('li');
   if (session.edit?.id === entry.id) { li.append(editor(entry)); return li; }
   const meta = el('div', { className: 'meta' },
-    el('span', { className: 'kind', textContent: kindsOf(entry).map(x => KINDS[x].label).join(' · ') }));
+    el('span', { className: 'kinds' }, ...kindsOf(entry).map(x => el('span', { className: `kind ${x}`, textContent: KINDS[x].label }))));
   // 루틴과 지난 날짜로 남긴 기록은 시각이 의미가 없다
   if (k !== 'routine' && !entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
   meta.append(el('span', { className: 'gap' }));
@@ -603,7 +623,7 @@ function render(force = false) {
   const inTab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind));
   const found = inTab.filter(e => {
     const text = [e.text, ...(e.done || [])].join(' ').toLowerCase();
-    return (!$('filter').value || kindsOf(e).includes($('filter').value)) && words.every(w => text.includes(w));
+    return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && words.every(w => text.includes(w));
   });
 
   const waiting = new Set(session.queue.map(q => q.op.entry?.id || q.op.id));
@@ -630,8 +650,6 @@ document.addEventListener('visibilitychange', () => {
   else sync();
 });
 window.addEventListener('online', sync);
-
-$('filter').append(...MEMOS.map(k => el('option', { value: k, textContent: KINDS[k].label })));
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
