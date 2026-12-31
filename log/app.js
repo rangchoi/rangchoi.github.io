@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=24';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=24';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=25';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=25';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -57,6 +57,7 @@ let session = null; // { vault, store, cache: {월: {sha, entries}}, queue: [{ke
 let kind = 'memo'; // 지금 탭의 종류. 메모 탭에서는 picks의 첫 번째
 let picks = ['memo'];
 let filters = []; // 모아 볼 메모 종류. 비어 있으면 모두
+let inArchive = false; // 메모 탭에서 아카이브를 보고 있는지
 let texts = {}; // 탭마다 따로 두는 쓰던 글
 let picked = null; // 올리려고 고른 사진 { data, size }
 let editingRoutines = false;
@@ -100,6 +101,7 @@ async function enter(vault, token) {
   session = s;
   $('search').value = '';
   setFilters([], false);
+  inArchive = false;
   setToday();
   setPhoto(null);
   limit = PAGE;
@@ -333,6 +335,7 @@ $('compose').onsubmit = async event => {
       entry.size = photo.size;
       await session.vault.set(`photo:${op.photo}`, photo.data);
     }
+    inArchive = false; // 방금 남긴 글이 보이게 한다
     await change(op);
     const tab = tabOf(chosen);
     if (tab !== tabOf(kind)) texts[tab] = ''; // 저장하는 사이 다른 탭으로 옮겼다
@@ -374,7 +377,7 @@ function mark(area, sign) {
   while (value[from - 1] === '*') from--;
   while (value[to] === '*') to++;
   const parts = value.slice(from, to).split('\n').map(line => {
-    const [, lead, open, text, close, tail] = line.match(/^(\s*)(\**)([^]*?)(\**)(\s*)$/);
+    const [, lead, open, text, close, tail] = line.match(/^(\s*(?:[-•] +)?)(\**)([^]*?)(\**)(\s*)$/);
     return { lead, text, tail, n: Math.min(open.length, close.length, 3) };
   });
   const has = p => (sign === '**' ? p.n >= 2 : p.n % 2 === 1);
@@ -397,17 +400,52 @@ function replace(area, from, to, text) {
   if (!document.execCommand(text ? 'insertText' : 'delete', false, text)) area.setRangeText(text, from, to, 'end');
 }
 
-// Cmd+B 굵게, Cmd+I 기울임
+/* 커서가 있는 줄이나 고른 줄들을 글머리표로 바꾼다. 모두 글머리표면 푼다 */
+function bullet(area) {
+  const { value, selectionStart, selectionEnd } = area;
+  const from = value.lastIndexOf('\n', selectionStart - 1) + 1;
+  const end = value.indexOf('\n', selectionEnd), to = end < 0 ? value.length : end;
+  const lines = value.slice(from, to).split('\n'), has = /^( *)[-•] +/;
+  const only = lines.length === 1;
+  const off = lines.filter(line => only || line.trim()).every(line => has.test(line));
+  const next = lines.map(line => {
+    if (off) return line.replace(has, '$1');
+    return has.test(line) || !(only || line.trim()) ? line : line.replace(/^ */, '$&- ');
+  }).join('\n');
+  replace(area, from, to, next);
+  if (only) area.selectionStart = area.selectionEnd = Math.max(from, selectionEnd + next.length - (to - from));
+  else area.setSelectionRange(from, from + next.length);
+  area.dispatchEvent(new Event('input'));
+}
+
+// 글머리표 줄에서 줄을 바꾸면 다음 줄도 이어 준다. 빈 글머리표에서 줄을 바꾸면 끝낸다
+document.addEventListener('input', event => {
+  const area = event.target;
+  if (area.tagName !== 'TEXTAREA' || area.id === 'motto-text') return;
+  if (!['insertLineBreak', 'insertParagraph'].includes(event.inputType) && !(event.inputType === 'insertText' && event.data === '\n')) return;
+  const at = area.selectionStart, { value } = area;
+  if (at !== area.selectionEnd || value[at - 1] !== '\n') return;
+  const from = value.lastIndexOf('\n', at - 2) + 1;
+  const m = /^( *[-•] +)(.*)$/.exec(value.slice(from, at - 1));
+  if (!m) return;
+  if (m[2]) replace(area, at, at, m[1]);
+  else replace(area, from, at, '');
+  area.dispatchEvent(new Event('input'));
+});
+
+// Cmd+B 굵게, Cmd+I 기울임, Cmd+Shift+8 글머리표
 document.addEventListener('keydown', event => {
   const area = event.target;
+  const list = event.code === 'Digit8' && event.shiftKey;
   const sign = { KeyB: '**', KeyI: '*' }[event.code] || { b: '**', i: '*', 'ㅠ': '**', 'ㅑ': '*' }[event.key.toLowerCase()];
-  if (!sign || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || !(list || (sign && !event.shiftKey))) return;
   if (area.tagName !== 'TEXTAREA' || area.id === 'motto-text') return;
   event.preventDefault();
-  if (!event.isComposing) { mark(area, sign); return; }
+  const act = () => (list ? bullet(area) : mark(area, sign));
+  if (!event.isComposing) { act(); return; }
   // 한글 마지막 글자를 조합하는 중이면, 글자를 먼저 끝맺은 다음 감싼다
   area.blur();
-  setTimeout(() => { area.focus(); mark(area, sign); });
+  setTimeout(() => { area.focus(); act(); });
 });
 
 let draftTimer;
@@ -438,6 +476,7 @@ function setKind(next) {
     $('text').value = texts[to] || '';
     $('search').value = '';
     setFilters([], false);
+    inArchive = false;
     noteFilter = {};
     limit = PAGE;
     setToday(); // 다른 탭에서 고른 지난 날짜가 따라오지 않게 한다
@@ -552,7 +591,7 @@ function routineRow(day, name, items, notes) {
     el('button', { type: 'button', textContent: '메모', ariaLabel: `${name} 메모 쓰기`, onclick: () => writeNote({ day, name, text: '' }) })));
   if (notes.length) li.append(el('ul', { className: 'notes' }, ...notes.map(n => el('li', {},
     el('time', { textContent: n.time }),
-    el('span', {}, ...inline(n.text)),
+    el('div', { className: 'note-text' }, ...blocks(n.text)),
     el('button', { type: 'button', textContent: '수정', ariaLabel: `메모 수정: ${n.text}`, onclick: () => writeNote({ ...n, day }) }),
     el('button', { type: 'button', textContent: '삭제', ariaLabel: `메모 삭제: ${n.text}`, onclick: () => {
       if (!confirm('이 메모를 지울까요?')) return;
@@ -732,10 +771,10 @@ function controlItem(entry, waiting, searching) {
   li.append(meta);
 
   if (open) li.append(...noteBody(entry));
-  else li.append(el('p', { className: 'text brief' }, ...inline(FIELDS.map(([f]) => entry[f]).find(Boolean) || '')));
+  else li.append(brief(FIELDS.map(([f]) => entry[f]).find(Boolean) || ''));
   if (entry.after) {
     const after = el('div', { className: 'part after' }, el('h3', {}, '이후 기록', el('span', { className: 'muted', textContent: nameOf(RESULTS, entry.after.result) })));
-    if (entry.after.text) after.append(open ? body(entry.after.text) : el('p', { className: 'text brief' }, ...inline(entry.after.text)));
+    if (entry.after.text) after.append(open ? body(entry.after.text) : brief(entry.after.text));
     li.append(after);
   }
 
@@ -813,6 +852,7 @@ function refilter(next) {
 
 $('filter').onclick = () => setFilters(filters, $('filter-box').hidden);
 $('filter-clear').onclick = () => refilter([]);
+$('archive').onclick = () => { inArchive = !inArchive; limit = PAGE; render(true); };
 $('more').onclick = () => { limit += PAGE; render(true); };
 
 /* ---------- 목록 그리기 ---------- */
@@ -837,7 +877,30 @@ function inline(text) {
   out.push(text.slice(at));
   return out;
 }
-const body = text => el('p', { className: 'text' }, ...inline(text));
+// '- '로 시작하는 줄은 글머리표로 보인다. 앞에 두 칸씩 띄우면 한 단계 안으로 들어간다
+const BULLET = /^( *)[-•] +(?=\S)/;
+function blocks(text) {
+  const lines = text.split('\n');
+  if (!lines.some(line => BULLET.test(line))) return inline(text);
+  const out = [];
+  let list = null, plain = null;
+  const flush = () => {
+    // 끝에 있는 빈 줄은 화면에서 사라지므로 줄바꿈을 하나 더 넣는다
+    if (plain) out.push(el('div', {}, ...inline(plain.join('\n') + (plain.at(-1) ? '' : '\n'))));
+    plain = null;
+  };
+  for (const line of lines) {
+    const m = BULLET.exec(line);
+    if (!m) { list = null; (plain ||= []).push(line); continue; }
+    flush();
+    if (!list) out.push(list = el('ul', { className: 'bullets' }));
+    list.append(el('li', { className: `in${Math.min(2, Math.floor(m[1].length / 2))}` }, ...inline(line.slice(m[0].length))));
+  }
+  flush();
+  return out;
+}
+const body = text => el('div', { className: 'text' }, ...blocks(text));
+const brief = text => el('p', { className: 'text brief' }, ...inline(text.replace(/^( *)- +(?=\S)/gm, '$1• ')));
 
 // 다른 기록을 고치려고 할 때, 고치던 글이 있으면 먼저 묻는다
 function startEdit(id, value) {
@@ -955,7 +1018,7 @@ function weekSection(monday, entries, words) {
       el('summary', { textContent: `메모 ${noted.reduce((sum, [, notes]) => sum + notes.length, 0)}개` }),
       ...noted.map(([d, notes]) => el('div', { className: 'noted' },
         el('h3', { textContent: `${shortDay(d)} ${DAYS[weekday(d)]}` }),
-        el('ul', { className: 'notes' }, ...notes.map(n => el('li', {}, el('b', { textContent: n.name }), el('time', { textContent: n.time }), el('span', {}, ...inline(n.text))))))));
+        el('ul', { className: 'notes' }, ...notes.map(n => el('li', {}, el('b', { textContent: n.name }), el('time', { textContent: n.time }), el('div', { className: 'note-text' }, ...blocks(n.text))))))));
     details.firstChild.onclick = () => openWeeks.set(monday, !details.open);
     section.append(details);
   }
@@ -983,6 +1046,12 @@ function item(entry, waiting) {
   if (!entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
   meta.append(el('span', { className: 'gap' }));
   if (waiting) meta.append(el('span', { textContent: '저장 대기' }));
+  if (tabOf(k) === 'memo') {
+    meta.append(el('button', { type: 'button', textContent: entry.archived ? '꺼내기' : '보관', onclick: () => {
+      change({ type: 'put', month: monthOf(entry), entry: { ...entry, archived: entry.archived ? undefined : true } })
+        .catch(() => status('이 기기에 저장하지 못했어요.', true));
+    } }));
+  }
   meta.append(
     el('button', { type: 'button', textContent: '수정', onclick: () => {
       if (!startEdit(entry.id, { text: entry.text })) return;
@@ -1012,7 +1081,11 @@ function render(force = false) {
   if (session.edit && !all.some(e => e.id === session.edit.id)) session.edit = null;
 
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
-  const inTab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind));
+  // 보관한 메모는 아카이브에서만 보인다
+  const tab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind)), memo = tabOf(kind) === 'memo';
+  const inTab = memo ? tab.filter(e => Boolean(e.archived) === inArchive) : tab;
+  $('archive').hidden = !memo;
+  $('archive').textContent = inArchive ? '아카이브 보는 중 · 메모로 돌아가기' : `아카이브 ${tab.filter(e => e.archived).length}개`;
   const found = inTab.filter(e => {
     const text = [e.text, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text]), ...(kind === 'control' ? noteWords(e) : [])].join(' ').toLowerCase();
     return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && (kind !== 'control' || noteMatches(e)) && words.every(w => text.includes(w) || text.replaceAll('*', '').includes(w));
@@ -1033,7 +1106,7 @@ function render(force = false) {
   document.querySelectorAll('.editor textarea').forEach(fit);
 
   $('empty').hidden = found.length > 0;
-  $('empty').textContent = inTab.length ? '찾는 기록이 없어요.' : '아직 기록이 없어요. 위에 첫 기록을 적어 보세요.';
+  $('empty').textContent = inTab.length ? '찾는 기록이 없어요.' : memo && inArchive ? '아직 보관한 메모가 없어요. 메모의 보관 버튼을 누르면 여기로 옮겨져요.' : '아직 기록이 없어요. 위에 첫 기록을 적어 보세요.';
   $('more').hidden = found.length <= limit;
 }
 

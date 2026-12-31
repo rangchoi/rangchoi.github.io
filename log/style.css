@@ -95,8 +95,13 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 }
 .gap { flex: 1; }
 .meta button { font-size: var(--f14); padding: 0 8px; }
+.meta button, .meta time { flex: none; white-space: nowrap; }
 .meta button:last-child { margin-right: -8px; }
 .text { white-space: pre-wrap; }
+#list .bullets, #routine-list .bullets { margin: 0; padding-left: 1.2em; list-style: disc; }
+.bullets .in1 { margin-left: 1.2em; list-style: circle; }
+.bullets .in2 { margin-left: 2.4em; list-style: square; }
+#list .bullets li, #routine-list .bullets li { display: list-item; padding: 0; border: 0; font-size: inherit; }
 .text a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .editor { padding-top: 12px; }
 #empty { margin-top: 36px; }
@@ -140,7 +145,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 #list .notes li { padding: 0; border: 0; }
 .notes time { flex: none; color: var(--muted); font-size: var(--f14); font-variant-numeric: tabular-nums; }
 .notes time:empty { display: none; }
-.notes span { flex: 1; white-space: pre-wrap; }
+.note-text { flex: 1; min-width: 0; white-space: pre-wrap; }
 .notes button { flex: none; padding: 0 8px; font-size: var(--f14); }
 .notes button:last-child { margin-right: -8px; }
 #routine-list .notes, .note-form { padding-left: 12px; }
