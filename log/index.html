@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=29">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=28"></script>
+  <script type="module" src="app.js?v=29"></script>
 </head>
 <body>
   <div class="wrap">
@@ -89,6 +89,7 @@
         </div>
         <div id="blog-box" hidden>
           <button type="button" id="blog-new" class="primary">새 글 쓰기</button>
+          <a id="blog-link" class="post-link" href="https://rangchoi.github.io/" target="_blank" rel="noopener noreferrer">내 블로그 열기 ↗</a>
           <div id="blog-edit" hidden>
             <button type="button" id="blog-back" class="quiet">← 글 목록</button>
             <div id="blog-fields">

@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=28';
-import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=28';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=28';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=29';
+import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=29';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=29';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -916,7 +916,7 @@ function openPost(entry) {
 }
 
 function drawPost() {
-  $('blog-new').hidden = Boolean(post);
+  $('blog-new').hidden = $('blog-link').hidden = Boolean(post);
   $('blog-edit').hidden = !post;
   if (!post) return;
   const live = postEntry(post.id)?.live;

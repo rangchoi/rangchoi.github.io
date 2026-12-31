@@ -179,6 +179,7 @@ strong { font-weight: 700; }
 /* 블로그 */
 #blog-box { margin-top: 12px; }
 #blog-new { width: 100%; min-height: 48px; }
+#blog-link { display: block; width: fit-content; margin-top: 4px; padding: 10px 0; }
 #blog-title { font-weight: 600; }
 #blog-fields { display: grid; gap: 8px; }
 #blog-fields .chips { margin-top: 0; }
