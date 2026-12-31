@@ -56,7 +56,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 
 #find { display: flex; gap: 8px; margin-top: 32px; }
 #search { flex: 1; min-width: 0; }
-#filter { flex: none; height: 48px; border: 1px solid var(--line); color: var(--text); }
+#filter, #fold-all { flex: none; height: 48px; border: 1px solid var(--line); color: var(--text); }
 #filter::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 10px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 #filter[aria-expanded="true"]::after { margin-bottom: -1px; transform: rotate(225deg); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }

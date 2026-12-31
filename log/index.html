@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=42">
+  <link rel="stylesheet" href="style.css?v=43">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=42"></script>
+  <script type="module" src="app.js?v=43"></script>
 </head>
 <body>
   <div class="wrap">
@@ -131,6 +131,7 @@
       <div id="find">
         <input id="search" type="search" aria-label="기록 검색" placeholder="검색" autocomplete="off">
         <button type="button" id="filter" aria-expanded="false" aria-controls="filter-box">모든 메모</button>
+        <button type="button" id="fold-all" hidden></button>
       </div>
       <div id="filter-box" hidden>
         <div id="filters" class="chips memos" role="group" aria-label="모아 볼 메모 종류, 여러 개 고를 수 있어요"></div>

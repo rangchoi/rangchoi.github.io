@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=42';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=42';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=42';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=43';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=43';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=43';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -1442,6 +1442,7 @@ function render(force = false) {
   if (kind === 'control') drawNoteFilters();
   const writing = kind === 'post' && post;
   $('find').hidden = $('list').hidden = Boolean(writing);
+  if (kind === 'post' || kind === 'routine') $('fold-all').hidden = true;
   if (writing) { $('archive').hidden = $('empty').hidden = $('more').hidden = true; refreshPost(); return; }
   // 고치는 중에 동기화가 끝나도 입력창을 새로 그리지 않는다
   if (!force && document.querySelector('.editor')) return;
@@ -1502,6 +1503,15 @@ function render(force = false) {
     return section;
   }));
   document.querySelectorAll('.editor textarea').forEach(fit);
+
+  const anyOpen = Boolean(document.querySelector('#list .day-head[aria-expanded="true"]'));
+  $('fold-all').hidden = !days.size;
+  $('fold-all').textContent = anyOpen ? '모두 접기' : '모두 펴기';
+  $('fold-all').onclick = () => {
+    if (anyOpen) openDays.set(key, null);
+    else openDays.delete(key);
+    render(true);
+  };
 
   $('empty').textContent = inTab.length ? '찾는 기록이 없어요.' : memo && inArchive ? '아직 보관한 메모가 없어요. 메모의 보관 버튼을 누르면 여기로 옮겨져요.' : '아직 기록이 없어요. 위에 첫 기록을 적어 보세요.';
 }
