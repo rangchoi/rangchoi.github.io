@@ -5,7 +5,7 @@
 }
 /* 글씨 크기. 폰에서는 한 단계 작게 */
 :root { --f20: 20px; --f17: 17px; --f15: 15px; --f14: 14px; --f13: 13px; }
-@media (max-width: 600px) { :root { --f20: 18px; --f17: 15px; --f15: 14px; --f14: 13px; --f13: 12px; } }
+@media (max-width: 600px) { :root { --f20: 17px; --f17: 14px; --f15: 13px; --f14: 12px; --f13: 11px; } }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #141414; --text: #ededed; --muted: #a1a1a1; --line: #3a3a3a;
@@ -168,7 +168,7 @@ strong { font-weight: 700; }
 .week td:first-child, .week tbody th { width: 26%; }
 .week tbody th { padding-right: 8px; text-align: left; font-size: var(--f15); line-height: 1.35; color: var(--text); }
 .week tbody tr { border-top: 1px solid var(--line); }
-.week small { display: block; margin-bottom: 4px; font-size: 12px; line-height: 1.4; }
+.week small { display: block; margin-bottom: 4px; font-size: min(12px, var(--f13)); line-height: 1.4; }
 .week .now { color: var(--text); font-weight: 700; }
 .cell { display: grid; place-items: center; width: 100%; height: 44px; padding: 0; }
 .cell::before { content: ""; width: 26px; height: 26px; border-radius: 8px; background: var(--c, var(--soft)); }
