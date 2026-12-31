@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=7';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=7';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=8';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=8';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -258,29 +258,33 @@ const routines = () => applyOps(session.cache.settings?.entries || [], opsFor(tr
 let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
-  const text = $('text').value.trim(), photo = kind === 'photo' ? picked : null;
   if (!session || kind === 'routine' || saving) return;
-  if (kind === 'photo' && !photo) { status('사진을 먼저 골라 주세요.', true); return; }
-  if (kind !== 'photo' && !text) return;
-  const entry = { id: crypto.randomUUID(), ...stamp(), ...(kind !== 'memo' && { kind }), text };
-  const op = { type: 'put', month: monthOf(entry), entry };
+  const chosen = kind;
   saving = true;
   try {
+    // 고른 사진이 준비되기 전에 눌러도 사진이 빠지지 않게 기다린다
+    if (chosen === 'photo' && !(await preparing)) return;
+    const text = $('text').value.trim(), photo = chosen === 'photo' ? picked : null;
+    if (!text && !photo) {
+      if (chosen === 'photo') $('photo-msg').textContent = '한 줄이나 사진 중 하나는 있어야 해요.';
+      return;
+    }
+    const entry = { id: crypto.randomUUID(), ...stamp(), ...(chosen !== 'memo' && { kind: chosen }), text };
+    const op = { type: 'put', month: monthOf(entry), entry };
     if (photo) {
       op.photo = entry.photo = `photos/${entry.created.slice(0, 4)}/${entry.id}.jpg`;
       entry.size = photo.size;
       await session.vault.set(`photo:${op.photo}`, photo.data);
     }
     await change(op);
+    if ($('text').value.trim() === text) $('text').value = '';
+    if (picked === photo) setPhoto(null);
+    $('date').value = $('date').max = today();
+    fit($('text'));
+    saveDraft().catch(() => {});
   } catch {
     status('이 기기에 저장하지 못했어요. 쓰던 내용은 그대로 있어요.', true);
-    return;
   } finally { saving = false; }
-  if ($('text').value.trim() === text) $('text').value = '';
-  if (picked === photo) setPhoto(null);
-  $('date').value = $('date').max = today();
-  fit($('text'));
-  saveDraft();
 };
 
 function fit(area) {
@@ -335,11 +339,11 @@ function setKind(next) {
 
 function setPhoto(photo) {
   picked = photo;
-  $('photo').value = '';
+  $('photo').value = $('photo-msg').textContent = '';
   $('preview').hidden = !photo;
   if (photo) $('preview').src = `data:image/jpeg;base64,${photo.data}`;
   else $('preview').removeAttribute('src');
-  $('photo-label').textContent = photo ? '다른 사진 고르기' : '사진 고르기';
+  $('photo-label').textContent = photo ? '다른 사진 고르기' : '사진 고르기 (없어도 돼요)';
 }
 
 // 긴 변을 줄여 JPEG로 다시 만든다. 위치 같은 촬영 정보는 이때 빠진다
@@ -347,8 +351,8 @@ async function shrink(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
-    img.src = url;
-    await img.decode();
+    // decode()는 앱이 가려져 있으면 끝나지 않아서 load를 기다린다
+    await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url; });
     const scale = Math.min(1, PHOTO_MAX / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = el('canvas', { width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) });
     const ctx = canvas.getContext('2d');
@@ -360,11 +364,23 @@ async function shrink(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-$('photo').onchange = async event => {
+let preparing = Promise.resolve(true);
+$('photo').onchange = event => {
   const file = event.target.files[0];
   if (!file) return;
-  try { setPhoto(await shrink(file)); status(''); }
-  catch { setPhoto(null); status('이 사진은 열 수 없어요. JPG나 PNG로 바꿔서 골라 주세요.', true); }
+  $('photo-msg').textContent = '사진 준비 중…';
+  const job = shrink(file).then(photo => {
+    if (job !== preparing) return preparing; // 그사이 다른 사진을 골랐다
+    setPhoto(photo);
+    return true;
+  }, () => {
+    if (job !== preparing) return preparing;
+    preparing = Promise.resolve(true);
+    setPhoto(null);
+    $('photo-msg').textContent = '이 사진은 열 수 없어요. JPG나 PNG로 바꿔서 골라 주세요.';
+    return false;
+  });
+  preparing = job;
 };
 
 $('date').onchange = () => render(true);
@@ -452,7 +468,7 @@ function editor(entry) {
     onsubmit: async event => {
       event.preventDefault();
       const text = area.value.trim();
-      if (!text && !fixed) return;
+      if (!text && !entry.photo) return;
       const next = fixed ? 'photo' : pick.value;
       try {
         if (text !== entry.text || next !== kindOf(entry)) {
