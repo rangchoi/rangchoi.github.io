@@ -12,6 +12,9 @@ export class ApiError extends Error {
 const PATH = /^entries\/(\d{4}-\d{2}|settings)\.json$/;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// 3 초록, 2 노랑, 1 빨강, 0 아직. 점수 없이 체크만 있던 때의 기록은 초록으로 본다
+export const scoreOf = (entry, name) => (entry?.done.includes(name) ? entry.scores?.[name] || 3 : 0);
+
 export const monthOf = entry => entry.created.slice(0, 7);
 
 export const encodeText = text => encodeBytes(new TextEncoder().encode(text));
@@ -36,8 +39,11 @@ export function applyOps(entries, ops) {
       const old = byId.get(op.id) || { id: op.id, created: op.created, kind: 'routine', text: '', done: [] };
       const next = { ...old, items: op.items };
       if (op.type === 'check') {
+        // 점수를 매기기 전에 이 기기에 쌓아 둔 체크(done)는 초록으로 친다
+        const score = op.score ?? (op.done ? 3 : 0);
         next.done = old.done.filter(name => name !== op.name);
-        if (op.done) next.done.push(op.name);
+        if (score) next.done.push(op.name);
+        next.scores = { ...old.scores, [op.name]: score };
       } else {
         next.notes = [...(old.notes || []).filter(n => n.id !== op.note.id), op.note]
           .sort((a, b) => Date.parse(a.written) - Date.parse(b.written));

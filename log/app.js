@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=14';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=14';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=15';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=15';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -19,6 +19,7 @@ const KINDS = {
   photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
 };
 const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
+const SCORES = [[3, '초록', '잘함'], [2, '노랑', '보통'], [1, '빨강', '못함']];
 const TABS = ['memo', 'routine', 'photo'];
 const tabOf = k => (MEMOS.includes(k) ? 'memo' : k);
 // 없앤 모닝페이지(morning)로 쓴 글은 다짐으로 본다
@@ -430,7 +431,7 @@ function renderRoutines(all, force) {
   const items = [...new Set([...(entry && day !== today() ? entry.items : list), ...used])];
   const editing = editingRoutines || !items.length;
   $('routine-form').hidden = !editing;
-  $('routine-list').hidden = $('routine-edit').hidden = editing;
+  $('routine-list').hidden = $('routine-edit').hidden = $('legend').hidden = editing;
   if (editing) { renderNames(list); return; }
 
   const key = JSON.stringify([day, items, entry?.notes, openNote && [openNote.name, openNote.id]]);
@@ -440,13 +441,24 @@ function renderRoutines(all, force) {
     $('routine-list').replaceChildren(...items.map(name => routineRow(day, name, items, (entry?.notes || []).filter(n => n.name === name))));
     $('routine-list').querySelectorAll('textarea').forEach(fit);
   }
-  for (const box of $('routine-list').querySelectorAll('input')) box.checked = !!entry?.done.includes(box.value);
+  for (const row of $('routine-list').querySelectorAll('.scores')) {
+    const score = scoreOf(entry, row.dataset.name);
+    for (const b of row.children) b.setAttribute('aria-pressed', String(Number(b.dataset.score) === score));
+  }
 }
 
 function routineRow(day, name, items, notes) {
-  const box = el('input', { type: 'checkbox', value: name, onchange: () => routineChange(day, items, { type: 'check', name, done: box.checked }) });
+  const scores = el('div', { className: 'scores', role: 'group', ariaLabel: name }, ...SCORES.map(([score, color, word]) => {
+    const b = el('button', { type: 'button', className: `score s${score}`, title: word, ariaLabel: `${name} ${word}(${color})`, onclick: () => {
+      // 고른 색을 다시 누르면 아직 기록하지 않은 상태로 돌아간다
+      routineChange(day, items, { type: 'check', name, score: b.getAttribute('aria-pressed') === 'true' ? 0 : score });
+    } });
+    b.dataset.score = score;
+    return b;
+  }));
+  scores.dataset.name = name;
   const li = el('li', {}, el('div', { className: 'routine-row' },
-    el('label', {}, box, el('span', { textContent: name })),
+    el('span', { className: 'routine-name', textContent: name }), scores,
     el('button', { type: 'button', textContent: '메모', ariaLabel: `${name} 메모 쓰기`, onclick: () => writeNote({ name, text: '' }) })));
   if (notes.length) li.append(el('ul', { className: 'notes' }, ...notes.map(n => el('li', {},
     el('time', { textContent: n.time }),
@@ -641,13 +653,15 @@ function photo(entry) {
 function routineBody(entry) {
   const out = el('div', { className: 'text' });
   if (entry.done.length) out.append(
-    el('p', { textContent: `${entry.items.length}개 중 ${entry.done.length}개 했어요` }),
-    el('p', { className: 'muted', textContent: entry.items.filter(n => entry.done.includes(n)).join(', ') }));
+    el('div', { className: 'kinds' }, ...entry.items.filter(n => entry.done.includes(n)).map(n => {
+      const [score, , word] = SCORES.find(([x]) => x === scoreOf(entry, n));
+      return el('span', { className: `kind s${score}`, title: word }, n, el('span', { className: 'sr-only', textContent: ` ${word}` }));
+    })));
   for (const name of new Set((entry.notes || []).map(n => n.name))) {
     out.append(el('p', { className: 'note-name', textContent: name }), el('ul', { className: 'notes' },
       ...entry.notes.filter(n => n.name === name).map(n => el('li', {}, el('time', { textContent: n.time }), el('span', { textContent: n.text })))));
   }
-  if (!out.childNodes.length) out.append(el('p', { className: 'muted', textContent: '아직 체크한 루틴이 없어요.' }));
+  if (!out.childNodes.length) out.append(el('p', { className: 'muted', textContent: '아직 기록한 루틴이 없어요.' }));
   return out;
 }
 
@@ -676,7 +690,7 @@ function item(entry, waiting) {
       area.setSelectionRange(area.value.length, area.value.length);
     } }),
     el('button', { type: 'button', textContent: '삭제', onclick: () => {
-      if (confirm(entry.notes?.length ? '이날의 루틴 체크와 메모를 모두 지울까요?' : '이 기록을 지울까요?')) {
+      if (confirm(entry.notes?.length ? '이날의 루틴 기록과 메모를 모두 지울까요?' : '이 기록을 지울까요?')) {
         change({ type: 'del', month: monthOf(entry), id: entry.id, ...(entry.photo && { photo: entry.photo }) }).catch(() => status('지우지 못했어요.', true));
       }
     } }));
