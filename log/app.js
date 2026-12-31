@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=17';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=17';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=18';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=18';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -42,7 +42,6 @@ function toggled(list, k) {
   const real = MEMOS.filter(x => x !== 'memo' && next.includes(x));
   return k === 'memo' || !real.length ? ['memo'] : real;
 }
-const LINK = /https?:\/\/[^\s<>"]+/g;
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -338,6 +337,58 @@ function submitOnShortcut(event) {
   }
 }
 
+/* 고른 글자를 **굵게**, *기울임*으로 감싼다. 이미 감싼 글자면 푼다 */
+function mark(area, sign) {
+  const { value } = area;
+  let from = area.selectionStart, to = area.selectionEnd;
+  if (from === to) {
+    // 고른 글자가 없으면 표시를 넣고 그 사이에 커서를 둔다. 표시 사이가 비어 있으면 지운다
+    const n = sign.length, empty = value.slice(from - n, from) === sign && value.slice(from, from + n) === sign;
+    if (empty) replace(area, from - n, from + n, '');
+    else replace(area, from, from, sign + sign);
+    area.selectionStart = area.selectionEnd = empty ? from - n : from + n;
+    area.dispatchEvent(new Event('input'));
+    return;
+  }
+  while (value[from - 1] === '*') from--;
+  while (value[to] === '*') to++;
+  const parts = value.slice(from, to).split('\n').map(line => {
+    const [, lead, open, text, close, tail] = line.match(/^(\s*)(\**)(.*?)(\**)(\s*)$/);
+    return { lead, text, tail, n: Math.min(open.length, close.length, 3) };
+  });
+  const has = p => (sign === '**' ? p.n >= 2 : p.n % 2 === 1);
+  const off = parts.filter(p => p.text).every(has);
+  const next = parts.map(p => {
+    if (!p.text) return p.lead + p.tail;
+    const n = has(p) === off ? p.n + (off ? -sign.length : sign.length) : p.n;
+    return p.lead + '*'.repeat(n) + p.text + '*'.repeat(n) + p.tail;
+  }).join('\n');
+  replace(area, from, to, next);
+  area.setSelectionRange(from, from + next.length);
+  area.dispatchEvent(new Event('input'));
+}
+
+// 되돌리기(Cmd+Z)가 되도록 직접 친 것처럼 넣는다
+function replace(area, from, to, text) {
+  area.focus();
+  area.setSelectionRange(from, to);
+  if (from === to && !text) return;
+  if (!document.execCommand(text ? 'insertText' : 'delete', false, text)) area.setRangeText(text, from, to, 'end');
+}
+
+// 버튼을 눌러도 글자를 고른 상태와 키보드가 그대로 있게 한다
+const marks = area => el('span', { className: 'marks' }, ...[['**', '굵게', 'bold'], ['*', '기울임', 'italic']].map(([sign, label, className]) =>
+  el('button', { type: 'button', className, textContent: label, onpointerdown: e => e.preventDefault(), onmousedown: e => e.preventDefault(), onclick: () => mark(area, sign) })));
+
+document.addEventListener('keydown', event => {
+  const sign = { KeyB: '**', KeyI: '*' }[event.code];
+  if (!sign || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
+  if (event.target.tagName !== 'TEXTAREA' || event.target.id === 'motto-text') return;
+  event.preventDefault();
+  mark(event.target, sign);
+});
+$('text').before(marks($('text')));
+
 let draftTimer;
 function saveDraft() {
   clearTimeout(draftTimer);
@@ -380,6 +431,7 @@ function setKind(next) {
   if (kind === 'control') drawControl();
   $('save').hidden = kind === 'routine';
   $('text').hidden = kind === 'routine' || kind === 'control';
+  $('text').previousElementSibling.hidden = !memo;
   $('text').placeholder = KINDS[kind].hint || '';
   $('text').rows = kind === 'photo' ? 1 : 3;
   $('text').classList.toggle('one-line', kind === 'photo');
@@ -478,7 +530,7 @@ function routineRow(day, name, items, notes) {
     el('button', { type: 'button', textContent: '메모', ariaLabel: `${name} 메모 쓰기`, onclick: () => writeNote({ day, name, text: '' }) })));
   if (notes.length) li.append(el('ul', { className: 'notes' }, ...notes.map(n => el('li', {},
     el('time', { textContent: n.time }),
-    el('span', { textContent: n.text }),
+    el('span', {}, ...inline(n.text)),
     el('button', { type: 'button', textContent: '수정', ariaLabel: `메모 수정: ${n.text}`, onclick: () => writeNote({ ...n, day }) }),
     el('button', { type: 'button', textContent: '삭제', ariaLabel: `메모 삭제: ${n.text}`, onclick: () => {
       if (!confirm('이 메모를 지울까요?')) return;
@@ -517,7 +569,7 @@ function noteForm(day, items) {
   area.onkeydown = event => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) { event.preventDefault(); save(); }
   };
-  return el('div', { className: 'note-form' }, area, el('div', { className: 'actions' },
+  return el('div', { className: 'note-form' }, marks(area), area, el('div', { className: 'actions' },
     el('button', { type: 'button', textContent: '취소', onclick: () => { close(); render(true); } }),
     el('button', { type: 'button', className: 'primary', textContent: '메모 저장', onclick: save })));
 }
@@ -572,6 +624,11 @@ const chip = (label, on, onclick) => {
   return b;
 };
 
+const field = (label, area) => {
+  area.ariaLabel = label;
+  return el('div', { className: 'field' }, el('div', { className: 'field-head' }, label, marks(area)), area);
+};
+
 // 새로 쓸 때와 고칠 때 같은 칸을 쓴다. 적는 대로 note에 담긴다
 function controlFields(note) {
   const areas = el('div', { className: 'chips', role: 'group', ariaLabel: '어디의 일인가요?' });
@@ -579,9 +636,8 @@ function controlFields(note) {
   draw();
   return [
     el('p', { className: 'field', textContent: '어디의 일인가요?' }), areas,
-    ...FIELDS.map(([f, label, hint]) => el('label', { className: 'field' }, label,
-      el('textarea', { value: note[f] || '', placeholder: hint, rows: 2, onkeydown: submitOnShortcut,
-        oninput: event => { note[f] = event.target.value; fit(event.target); draftSoon(); } }))),
+    ...FIELDS.map(([f, label, hint]) => field(label, el('textarea', { value: note[f] || '', placeholder: hint, rows: 2, onkeydown: submitOnShortcut,
+      oninput: event => { note[f] = event.target.value; fit(event.target); draftSoon(); } }))),
   ];
 }
 
@@ -634,7 +690,7 @@ function controlEditor(entry) {
     const draw = () => results.replaceChildren(...RESULTS.map(([k, label]) => chip(label, after.result === k, () => { after.result = after.result === k ? undefined : k; draw(); draftSoon(); })));
     draw();
     form.append(...noteBody(entry), el('p', { className: 'field', textContent: '실행했나요?' }), results,
-      el('label', { className: 'field' }, '이후 기록', el('textarea', { value: after.text || '', placeholder: '해보니 어땠는지', rows: 2, onkeydown: submitOnShortcut,
+      field('이후 기록', el('textarea', { value: after.text || '', placeholder: '해보니 어땠는지', rows: 2, onkeydown: submitOnShortcut,
         oninput: event => { after.text = event.target.value; fit(event.target); draftSoon(); } })));
   }
   form.append(el('div', { className: 'actions' },
@@ -658,10 +714,10 @@ function controlItem(entry, waiting, searching) {
   li.append(meta);
 
   if (open) li.append(...noteBody(entry));
-  else li.append(el('p', { className: 'text brief', textContent: FIELDS.map(([f]) => entry[f]).find(Boolean) }));
+  else li.append(el('p', { className: 'text brief' }, ...inline(FIELDS.map(([f]) => entry[f]).find(Boolean) || '')));
   if (entry.after) {
     const after = el('div', { className: 'part after' }, el('h3', {}, '이후 기록', el('span', { className: 'muted', textContent: nameOf(RESULTS, entry.after.result) })));
-    if (entry.after.text) after.append(open ? body(entry.after.text) : el('p', { className: 'text brief', textContent: entry.after.text }));
+    if (entry.after.text) after.append(open ? body(entry.after.text) : el('p', { className: 'text brief' }, ...inline(entry.after.text)));
     li.append(after);
   }
 
@@ -746,16 +802,25 @@ $('more').onclick = () => { limit += PAGE; render(true); };
 
 const dayFormat = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
 
-function body(text) {
-  const out = el('p', { className: 'text' });
+// **굵게**, *기울임*, 주소를 보이는 모양으로 바꾼다
+const INLINE = /(https?:\/\/[^\s<>"]+)|\*\*\*([^\s*](?:.*?\S)?)\*\*\*|\*\*([^\s*](?:.*?\S)?)\*\*|\*([^\s*](?:[^*\n]*[^\s*])?)\*/g;
+function inline(text) {
+  const out = [];
   let at = 0;
-  for (const m of text.matchAll(LINK)) {
-    out.append(text.slice(at, m.index), el('a', { href: m[0], textContent: m[0], target: '_blank', rel: 'noopener noreferrer' }));
-    at = m.index + m[0].length;
+  for (const m of text.matchAll(INLINE)) {
+    const [all, link, both, bold, italic] = m;
+    if (italic && /[0-9a-z*]/i.test(text[m.index - 1] || '')) continue; // 3*4*5 같은 글은 그대로 둔다
+    out.push(text.slice(at, m.index));
+    if (link) out.push(el('a', { href: link, textContent: link, target: '_blank', rel: 'noopener noreferrer' }));
+    else if (both) out.push(el('strong', {}, el('em', {}, ...inline(both))));
+    else if (bold) out.push(el('strong', {}, ...inline(bold)));
+    else out.push(el('em', {}, ...inline(italic)));
+    at = m.index + all.length;
   }
-  out.append(text.slice(at));
+  out.push(text.slice(at));
   return out;
 }
+const body = text => el('p', { className: 'text' }, ...inline(text));
 
 function editor(entry) {
   const area = el('textarea', { value: session.edit.text, ariaLabel: '기록 고치기' });
@@ -780,7 +845,7 @@ function editor(entry) {
         close();
       } catch { status('이 기기에 저장하지 못했어요.', true); }
     },
-  }, pick, area, el('div', { className: 'actions' },
+  }, pick, marks(area), area, el('div', { className: 'actions' },
     el('button', { type: 'button', textContent: '취소', onclick: close }),
     el('button', { type: 'submit', className: 'primary', textContent: '저장' })));
   area.oninput = () => { session.edit.text = area.value; fit(area); draftSoon(); };
@@ -860,7 +925,7 @@ function weekSection(monday, entries, words) {
       el('summary', { textContent: `메모 ${noted.reduce((sum, [, notes]) => sum + notes.length, 0)}개` }),
       ...noted.map(([d, notes]) => el('div', { className: 'noted' },
         el('h3', { textContent: `${shortDay(d)} ${DAYS[weekday(d)]}` }),
-        el('ul', { className: 'notes' }, ...notes.map(n => el('li', {}, el('b', { textContent: n.name }), el('time', { textContent: n.time }), el('span', { textContent: n.text })))))));
+        el('ul', { className: 'notes' }, ...notes.map(n => el('li', {}, el('b', { textContent: n.name }), el('time', { textContent: n.time }), el('span', {}, ...inline(n.text))))))));
     details.firstChild.onclick = () => openWeeks.set(monday, !details.open);
     section.append(details);
   }
@@ -920,7 +985,7 @@ function render(force = false) {
   const inTab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind));
   const found = inTab.filter(e => {
     const text = [e.text, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text]), ...(kind === 'control' ? noteWords(e) : [])].join(' ').toLowerCase();
-    return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && (kind !== 'control' || noteMatches(e)) && words.every(w => text.includes(w));
+    return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && (kind !== 'control' || noteMatches(e)) && words.every(w => text.includes(w) || text.replaceAll('*', '').includes(w));
   });
 
   if (kind === 'routine') { renderWeeks(inTab, found, words); return; }
