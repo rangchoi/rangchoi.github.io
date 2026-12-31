@@ -1,7 +1,7 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=35';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=35';
-import { related } from './related.js?v=35';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=35';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=36';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=36';
+import { related } from './related.js?v=36';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=36';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -1472,7 +1472,7 @@ function render(force = false) {
   $('empty').hidden = found.length > 0;
   if (kind === 'post') {
     // 초안이 맨 위, 그다음은 블로그와 같은 날짜 순서
-    const sorted = found.sort((a, b) => Boolean(a.live) - Boolean(b.live) || (postDay(a) < postDay(b) ? 1 : -1));
+    const sorted = found.sort((a, b) => Boolean(a.live) - Boolean(b.live) || postDay(b).localeCompare(postDay(a)) || Date.parse(b.created) - Date.parse(a.created));
     $('list').replaceChildren(el('ul', {}, ...sorted.slice(0, limit).map(postItem)));
     $('empty').textContent = inTab.length ? '찾는 글이 없어요.' : '아직 쓴 글이 없어요. 초안은 나만 볼 수 있고, 발행해야 블로그에 올라가요.';
     return;

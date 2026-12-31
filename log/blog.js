@@ -1,6 +1,6 @@
 // 앱에서 쓴 글을 블로그 모양의 HTML로 바꾸고, 공개 저장소에 한 번에 올린다.
 // 이 앱으로 올린 글에는 log-id를 남긴다. 그 표시가 없는 예전 글은 고치거나 지우지 않는다.
-import { GitHubStore, decodeText } from './store.js?v=35';
+import { GitHubStore, decodeText } from './store.js?v=36';
 
 export const BLOG = 'rangchoi/rangchoi.github.io';
 export const SITE = 'https://rangchoi.github.io';
@@ -16,18 +16,21 @@ const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&
 export const ARROWS = { '->': '→', '=>': '⇒', '<->': '↔' };
 export const arrows = text => text.replace(/(^|[^-=<])(<->|->|=>)/g, (_, before, arrow) => before + ARROWS[arrow]);
 
-const INLINE = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"()]+(?:\([^\s<>"()]*\)[^\s<>"()]*)*)\)|(https?:\/\/[^\s<>"]+)|==([^\s=](?:.*?\S)??)==|\*\*\*([^\s*](?:.*?\S)??)\*\*\*|\*\*([^\s*](?:.*?\S)??)\*\*|\*([^\s*](?:[^*\n]*[^\s*])?)\*/g;
-const PLAIN = { link: (_, label) => label, tag: (_, inner) => inner, text: arrows, url: s => s };
+// [글](주소), [낱말](? 용어: 설명), `코드`, 주소, ==형광펜==, ***둘 다***, **굵게**, *기울임*
+const INLINE = /\[([^\]\n]+)\]\((https?:\/\/[^\s<>"()]+(?:\([^\s<>"()]*\)[^\s<>"()]*)*|\/(?!\/)[^\s<>"()]*)\)|(https?:\/\/[^\s<>"]+)|==([^\s=](?:.*?\S)??)==|\*\*\*([^\s*](?:.*?\S)??)\*\*\*|\*\*([^\s*](?:.*?\S)??)\*\*|\*([^\s*](?:[^*\n]*[^\s*])?)\*|`([^`\n]+)`|\[([^\]\n]+)\]\(\? *([^:()\n]+): *([^()\n]+)\)/g;
+const PLAIN = { link: (_, label) => label, tag: (_, inner) => inner, text: arrows, url: s => s, term: word => word };
 const HTML = {
-  link: (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`,
+  link: (url, label) => `<a href="${esc(url)}"${url.startsWith('/') ? '' : ' target="_blank" rel="noopener"'}>${label}</a>`,
   tag: (name, inner) => `<${name}>${inner}</${name}>`,
   text: s => esc(arrows(s)),
   url: esc,
+  // 마우스를 올리거나 누르면 설명이 나온다
+  term: (word, name, about) => `<span class="term" tabindex="0">${word}<span class="tip" role="note"><b>${name}</b>${about}</span></span>`,
 };
 function inline(text, out = HTML) {
   let html = '', at = 0;
   for (const m of text.matchAll(INLINE)) {
-    const [all, label, url, bare, marked, both, bold, italic] = m;
+    const [all, label, url, bare, marked, both, bold, italic, code, word, name, about] = m;
     if (italic && /[0-9a-z*]/i.test(text[m.index - 1] || '')) continue;
     html += out.text(text.slice(at, m.index));
     if (url) html += out.link(url, out.text(label));
@@ -35,6 +38,8 @@ function inline(text, out = HTML) {
     else if (marked) html += out.tag('mark', inline(marked, out));
     else if (both) html += out.tag('strong', out.tag('em', inline(both, out)));
     else if (bold) html += out.tag('strong', inline(bold, out));
+    else if (code) html += out.tag('code', out.url(code));
+    else if (word) html += out.term(out.text(word), out.text(name), out.text(about));
     else html += out.tag('em', inline(italic, out));
     at = m.index + all.length;
   }
@@ -42,6 +47,9 @@ function inline(text, out = HTML) {
 }
 
 const IMAGE = /^!\[([^\]\n]*)\]\((photos\/\d{4}\/[\w-]+\.jpg)\)$/;
+// 블로그에 이미 있는 그림: ![설명](/images/… 가로x세로 "캡션"). 잇달아 쓰면 나란히 놓는다
+const FIGURE = /^!\[([^\]\n]*)\]\((\/images\/[\w./-]+) (\d+)x(\d+)(?: "([^\n]*)")?\)$/;
+const FENCE = /^```$/; // ``` 줄 사이는 코드 칸
 const ITEM = /^( *)[-•] +(?=\S)/;
 // [요약]으로 시작하면 빈 줄이 나올 때까지 TL;DR 박스에 담는다
 const BOX = /^\[요약\](?!\() */;
@@ -57,7 +65,12 @@ function blocksOf(text) {
   };
   for (const raw of text.split('\n')) {
     const line = raw.trim();
-    if (!line) last = null;
+    if (last?.type === 'code') {
+      if (FENCE.test(line)) last = null;
+      else last.lines.push(raw);
+    } else if (!line) last = null;
+    else if (FENCE.test(line)) out.push(last = { type: 'code', lines: [] });
+    else if (FIGURE.test(line)) add('figure', line);
     else if (IMAGE.test(line)) { out.push({ type: 'image', lines: [line] }); last = null; }
     else if (/^#{2,3} +\S/.test(line)) { out.push({ type: line.startsWith('###') ? 'h3' : 'h2', lines: [line.replace(/^#+ +/, '')] }); last = null; }
     else if (BOX.test(line)) out.push(last = { type: 'box', lines: [line.replace(BOX, '')] });
@@ -91,6 +104,15 @@ export function bodyHtml(text, images = new Map()) {
       const width = image.width ? ` width="${Number(image.width)}"` : '';
       return `<p><img src="${esc(image.src)}" alt="${esc(caption)}"${width} loading="lazy"></p>${caption ? `\n          <p class="small muted">${inline(caption)}</p>` : ''}`;
     }
+    if (type === 'figure') {
+      const all = lines.map(line => {
+        const [, alt, src, width, height, caption] = FIGURE.exec(line);
+        return `<figure><img src="${src}" alt="${esc(alt)}" width="${width}" height="${height}" loading="lazy">${caption ? `<figcaption>${inline(caption)}</figcaption>` : ''}</figure>`;
+      }).join('');
+      return lines.length > 1 ? `<div class="fig-row">${all}</div>` : all;
+    }
+    // 코드에서 #으로 시작하는 줄은 설명이라 흐리게 보인다
+    if (type === 'code') return `<pre><code>${lines.map(line => esc(line).replace(/^(\s*)(#.*)$/, '$1<span class="c">$2</span>')).join('\n')}</code></pre>`;
     if (type === 'list') return listHtml(lines);
     if (type === 'box') {
       const inner = bodyHtml(lines.join('\n')).trim();
@@ -136,7 +158,8 @@ export function pageHtml(post, { home, date, path = '', images, preview = false 
   const shell = shellOf(home), title = esc(post.title), text = esc(aboutOf(post));
   // wide: 공유할 때의 제목에 부제까지 넣는다. 앱을 만들기 전에 올린 글에 있다
   const full = post.wide && post.sub ? `${title}: ${esc(post.sub)}` : title;
-  const [y, m, d] = date.split('-').map(Number);
+  const [y, m, d] = date.split('-').map(Number), content = bodyHtml(post.text, images);
+  const script = !preview && /<figure>|class="term"/.test(content) ? '  <script src="/post.js"></script>\n' : '';
   const share = `  <meta name="log-id" content="${esc(post.id)}">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="랑초이">
@@ -167,7 +190,7 @@ ${preview || !shell.count ? '' : `  ${shell.count}\n`}</head>
         <div class="post-meta"><span class="tag ${post.cat}">${CATS[post.cat]}</span><time datetime="${date}">${y}년 ${m}월 ${d}일</time></div>
         <h1>${title}</h1>
 ${post.sub ? `        <p class="subtitle">${esc(post.sub)}</p>\n` : ''}        <div class="post-body">
-${bodyHtml(post.text, images)}
+${content}
         </div>
       </article>
       <nav class="post-nav"><a href="/writing/">← 전체 글 보기</a></nav>
@@ -175,7 +198,7 @@ ${bodyHtml(post.text, images)}
 
     ${shell.footer}
   </div>
-</body>
+${script}</body>
 </html>
 `;
 }
