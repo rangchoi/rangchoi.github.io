@@ -28,8 +28,9 @@ export function wordsOf(text) {
   return out;
 }
 
-// memos: [{ id, text }] → 비슷한 순서로 [{ id, words }]. words는 둘 다에 나온 낱말
-export function related(title, text, memos, max = 5) {
+// memos: [{ id, text }] → 비슷한 순서로 [{ id, words }]. words는 겹치는 핵심 낱말.
+// 글에 세 번 이상 나온 낱말만 핵심으로 보고, 그 낱말이 제목에도 있거나 둘 이상 겹치는 메모만 잇는다
+export function related(title, text, memos, max = 3) {
   const head = wordsOf(title), post = wordsOf(`${title}\n${text}`);
   const docs = memos.map(m => ({ id: m.id, words: wordsOf(m.text) }));
   const seen = new Map();
@@ -38,13 +39,12 @@ export function related(title, text, memos, max = 5) {
   const rare = w => Math.log(1 + docs.length / seen.get(w)) / Math.log(1 + docs.length);
 
   return docs.map(({ id, words }) => {
-    const shared = [...words.keys()].filter(w => post.has(w));
+    const shared = [...words.keys()].filter(w => post.get(w) >= 3);
     const weight = w => rare(w) * (1 + Math.log(post.get(w))) * (head.has(w) ? 2 : 1);
     shared.sort((a, b) => weight(b) - weight(a));
     // 긴 메모가 낱말이 많다는 이유만으로 앞서지 않게 한다
     const score = shared.reduce((sum, w) => sum + weight(w), 0) / Math.sqrt(4 + words.size);
-    // 낱말 하나만 겹칠 때는 글의 제목에 있거나 세 번 넘게 나온 낱말이어야 한다
-    const strong = shared.length >= 2 || shared.some(w => head.has(w) || post.get(w) >= 3);
+    const strong = shared.length >= 2 || shared.some(w => head.has(w));
     return { id, words: shared.slice(0, 3), score: strong ? score : 0 };
   }).filter(r => r.score >= 0.6).sort((a, b) => b.score - a.score).slice(0, max);
 }

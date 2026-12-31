@@ -1,6 +1,6 @@
 // 앱에서 쓴 글을 블로그 모양의 HTML로 바꾸고, 공개 저장소에 한 번에 올린다.
 // 이 앱으로 올린 글에는 log-id를 남긴다. 그 표시가 없는 예전 글은 고치거나 지우지 않는다.
-import { GitHubStore, decodeText } from './store.js?v=33';
+import { GitHubStore, decodeText } from './store.js?v=34';
 
 export const BLOG = 'rangchoi/rangchoi.github.io';
 export const SITE = 'https://rangchoi.github.io';
