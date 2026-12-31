@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=19';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=19';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=20';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=20';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -376,10 +376,7 @@ function replace(area, from, to, text) {
   if (!document.execCommand(text ? 'insertText' : 'delete', false, text)) area.setRangeText(text, from, to, 'end');
 }
 
-// 버튼을 눌러도 글자를 고른 상태와 키보드가 그대로 있게 한다
-const marks = area => el('span', { className: 'marks' }, ...[['**', '굵게', 'bold'], ['*', '기울임', 'italic']].map(([sign, label, className]) =>
-  el('button', { type: 'button', className, textContent: label, onpointerdown: e => e.preventDefault(), onmousedown: e => e.preventDefault(), onclick: () => mark(area, sign) })));
-
+// Cmd+B 굵게, Cmd+I 기울임
 document.addEventListener('keydown', event => {
   const area = event.target;
   const sign = { KeyB: '**', KeyI: '*' }[event.code] || { b: '**', i: '*', 'ㅠ': '**', 'ㅑ': '*' }[event.key.toLowerCase()];
@@ -391,7 +388,6 @@ document.addEventListener('keydown', event => {
   area.blur();
   setTimeout(() => { area.focus(); mark(area, sign); });
 });
-$('text').before(marks($('text')));
 
 let draftTimer;
 function saveDraft() {
@@ -435,7 +431,6 @@ function setKind(next) {
   if (kind === 'control') drawControl();
   $('save').hidden = kind === 'routine';
   $('text').hidden = kind === 'routine' || kind === 'control';
-  $('text').previousElementSibling.hidden = !memo;
   $('text').placeholder = KINDS[kind].hint || '';
   $('text').rows = kind === 'photo' ? 1 : 3;
   $('text').classList.toggle('one-line', kind === 'photo');
@@ -573,7 +568,7 @@ function noteForm(day, items) {
   area.onkeydown = event => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) { event.preventDefault(); save(); }
   };
-  return el('div', { className: 'note-form' }, marks(area), area, el('div', { className: 'actions' },
+  return el('div', { className: 'note-form' }, area, el('div', { className: 'actions' },
     el('button', { type: 'button', textContent: '취소', onclick: () => { close(); render(true); } }),
     el('button', { type: 'button', className: 'primary', textContent: '메모 저장', onclick: save })));
 }
@@ -628,10 +623,7 @@ const chip = (label, on, onclick) => {
   return b;
 };
 
-const field = (label, area) => {
-  area.ariaLabel = label;
-  return el('div', { className: 'field' }, el('div', { className: 'field-head' }, label, marks(area)), area);
-};
+const field = (label, area) => el('label', { className: 'field' }, label, area);
 
 // 새로 쓸 때와 고칠 때 같은 칸을 쓴다. 적는 대로 note에 담긴다
 function controlFields(note) {
@@ -849,7 +841,7 @@ function editor(entry) {
         close();
       } catch { status('이 기기에 저장하지 못했어요.', true); }
     },
-  }, pick, marks(area), area, el('div', { className: 'actions' },
+  }, pick, area, el('div', { className: 'actions' },
     el('button', { type: 'button', textContent: '취소', onclick: close }),
     el('button', { type: 'submit', className: 'primary', textContent: '저장' })));
   area.oninput = () => { session.edit.text = area.value; fit(area); draftSoon(); };

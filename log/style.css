@@ -96,7 +96,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 #tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
 #tabs button { padding: 0; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 #tabs button[aria-pressed="true"] { color: var(--text); font-weight: 600; border-color: var(--accent); }
-#text { margin-top: 0; }
+#text { margin-top: 12px; }
 #text.one-line { min-height: 48px; }
 #date { width: auto; height: 44px; padding: 0 10px; font-size: 15px; }
 
@@ -134,21 +134,15 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .note-form { padding-bottom: 12px; }
 .note-form .one-line { min-height: 48px; }
 
-/* 굵게, 기울임 */
-.marks { display: flex; justify-content: flex-end; }
-.marks button { padding: 0 8px; font-size: 14px; }
-.marks button:last-child { margin-right: -8px; }
-.marks .bold { font-weight: 700; }
-.marks .italic, em { font-style: italic; font-synthesis: style weight; }
+em { font-style: italic; font-synthesis: style weight; }
 strong { font-weight: 700; }
 
 /* 통제 노트 */
 #motto { display: block; width: 100%; min-height: 48px; margin-top: 12px; padding: 8px 0; color: var(--text); font-size: 17px; font-weight: 600; line-height: 1.6; text-align: left; white-space: pre-wrap; }
 #motto.none { color: var(--muted); font-size: 15px; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
 #motto-form { margin-top: 12px; }
-.field { display: block; margin-top: 8px; font-size: 15px; font-weight: 600; }
-.field-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-.field textarea { min-height: 80px; margin-top: 0; font-size: 17px; font-weight: 400; }
+.field { display: block; margin-top: 16px; font-size: 15px; font-weight: 600; }
+.field textarea { min-height: 80px; margin-top: 6px; font-size: 17px; font-weight: 400; }
 .part { margin-top: 12px; }
 .part h3 { display: flex; gap: 8px; align-items: baseline; margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
 .part h3 .muted { font-weight: 400; font-size: 14px; }
@@ -181,7 +175,7 @@ strong { font-weight: 700; }
 .noted { margin-bottom: 12px; }
 .noted h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .notes b { flex: none; font-weight: 400; color: var(--muted); }
-.editor textarea { margin-top: 0; }
+.editor textarea { margin-top: 8px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .memos { display: grid; grid-template-columns: repeat(8, 1fr); }
