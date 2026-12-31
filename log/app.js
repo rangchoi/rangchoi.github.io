@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=27';
-import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=27';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=27';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=28';
+import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=28';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=28';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -459,6 +459,27 @@ function continueBullet(area) {
   area.setSelectionRange(caret, caret);
   area.dispatchEvent(new Event('input'));
 }
+
+// 화살표를 치면 기호로 바꾼다. Cmd+Z를 누르면 친 그대로 돌아간다
+const ARROWS = { '->': '→', '=>': '⇒', '<->': '↔' };
+document.addEventListener('input', event => {
+  const area = event.target;
+  if (area.tagName !== 'TEXTAREA' && !['blog-title', 'blog-sub'].includes(area.id)) return;
+  if (event.isComposing || !['insertText', 'insertCompositionText'].includes(event.inputType)) return;
+  const { value } = area;
+  setTimeout(() => {
+    const at = area.selectionStart;
+    if (!area.isConnected || area.value !== value || at !== area.selectionEnd) return;
+    // -->나 <=>처럼 다른 뜻으로 친 것은 그대로 둔다
+    const typed = /(?:^|[^-=<])(<->|->|=>)$/.exec(value.slice(Math.max(0, at - 4), at))?.[1];
+    if (!typed) return;
+    const from = at - typed.length, next = value.slice(0, from) + ARROWS[typed] + value.slice(at);
+    replace(area, from, at, ARROWS[typed]);
+    if (area.value !== next) area.value = next;
+    area.setSelectionRange(from + 1, from + 1);
+    area.dispatchEvent(new Event('input'));
+  });
+});
 
 // Cmd+B 굵게, Cmd+I 기울임, Cmd+Shift+8 글머리표
 document.addEventListener('keydown', event => {
