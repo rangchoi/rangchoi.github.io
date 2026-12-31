@@ -98,4 +98,4 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .editor select { margin-right: auto; height: 44px; font-size: 15px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 480px) { #memos { display: grid; grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 480px) { #memos { display: grid; grid-template-columns: repeat(4, 1fr); } #memos button { padding: 0; } }

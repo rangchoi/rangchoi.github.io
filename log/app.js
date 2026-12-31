@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=6';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=6';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=7';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=7';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -13,11 +13,13 @@ const KINDS = {
   todo: { label: '할일메모', hint: '잊지 말고 해야 할 일을 적어 보세요' },
   feeling: { label: '감정', hint: '지금 어떤 기분인가요? 왜 그런 것 같나요?' },
   thanks: { label: '감사', hint: '오늘 고마웠던 일은 무엇인가요?' },
+  praise: { label: '칭찬', hint: '오늘 나를 칭찬해 주고 싶은 일은 무엇인가요?' },
+  regret: { label: '아쉬움', hint: '무엇이 아쉬웠나요? 다음엔 어떻게 해보고 싶나요?' },
   morning: { label: '모닝페이지', hint: '오늘의 나에게 해주고 싶은 말이나 다짐을 적어 보세요' },
   routine: { label: '루틴' },
   photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
 };
-const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'memo'];
+const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
 const TABS = ['memo', 'morning', 'routine', 'photo'];
 const kindOf = entry => (KINDS[entry.kind] ? entry.kind : 'memo');
 const LINK = /https?:\/\/[^\s<>"]+/g;
