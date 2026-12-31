@@ -13,9 +13,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <!-- 배포할 때 v를 함께 올린다: index.html, app.js의 import, sw.js. 안 그러면 새 화면에 이전 코드가 섞인다 -->
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </head>
 <body>
   <div class="wrap">
@@ -84,7 +84,6 @@
         <input id="search" type="search" aria-label="기록 검색" placeholder="검색" autocomplete="off">
         <select id="filter" aria-label="종류로 거르기"><option value="">모든 기록</option></select>
       </div>
-      <div id="tags" class="chips" role="group" aria-label="태그로 거르기"></div>
       <div id="list"></div>
       <p id="empty" class="muted" hidden></p>
       <button type="button" id="more" class="quiet" hidden>더 보기</button>

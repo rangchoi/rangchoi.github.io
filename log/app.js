@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=4';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=4';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=5';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=5';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -7,7 +7,7 @@ const PHOTO_MAX = 1600;
 
 // 종류가 없는 예전 기록은 메모로 본다
 const KINDS = {
-  memo: { label: '메모', hint: '지금 무슨 생각을 하고 있나요? #태그도 붙일 수 있어요' },
+  memo: { label: '메모', hint: '지금 무슨 생각을 하고 있나요?' },
   insight: { label: '인사이트', hint: '새로 알게 된 것, 나중에 다시 보고 싶은 생각을 적어 보세요' },
   feeling: { label: '감정', hint: '지금 어떤 기분인가요? 왜 그런 것 같나요?' },
   thanks: { label: '감사', hint: '오늘 고마웠던 일은 무엇인가요?' },
@@ -18,7 +18,7 @@ const KINDS = {
 const MEMOS = ['memo', 'insight', 'feeling', 'thanks'];
 const TABS = ['memo', 'morning', 'routine', 'photo'];
 const kindOf = entry => (KINDS[entry.kind] ? entry.kind : 'memo');
-const TOKEN = /(https?:\/\/[^\s<>"]+)|#([\p{L}\p{N}_]+)/gu;
+const LINK = /https?:\/\/[^\s<>"]+/g;
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -28,7 +28,6 @@ const el = (tag, props = {}, ...children) => {
 };
 
 let session = null; // { vault, store, cache: {월: {sha, entries}}, queue: [{key, op}], edit }
-let filterTag = '';
 let kind = 'memo';
 let picked = null; // 올리려고 고른 사진 { data, size }
 let editingRoutines = false;
@@ -71,7 +70,6 @@ async function enter(vault, token) {
   $('search').value = $('filter').value = '';
   $('date').value = $('date').max = today();
   setPhoto(null);
-  filterTag = '';
   limit = PAGE;
   $('renew').hidden = true;
   show('main');
@@ -253,8 +251,6 @@ function entries() {
 
 const routines = () => applyOps(session.cache.settings?.entries || [], opsFor(true)).find(e => e.id === 'routines')?.items || [];
 
-const tagsOf = text => [...new Set([...text.matchAll(TOKEN)].flatMap(m => (m[2] ? [m[2]] : [])))];
-
 let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
@@ -428,20 +424,11 @@ $('more').onclick = () => { limit += PAGE; render(true); };
 
 const dayFormat = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
 
-function pickTag(tag) {
-  filterTag = filterTag === tag ? '' : tag;
-  limit = PAGE;
-  render(true);
-}
-
 function body(text) {
   const out = el('p', { className: 'text' });
   let at = 0;
-  for (const m of text.matchAll(TOKEN)) {
-    out.append(text.slice(at, m.index));
-    out.append(m[1]
-      ? el('a', { href: m[1], textContent: m[1], target: '_blank', rel: 'noopener noreferrer' })
-      : el('button', { type: 'button', className: 'hash', textContent: m[0], onclick: () => pickTag(m[2]) }));
+  for (const m of text.matchAll(LINK)) {
+    out.append(text.slice(at, m.index), el('a', { href: m[0], textContent: m[0], target: '_blank', rel: 'noopener noreferrer' }));
     at = m.index + m[0].length;
   }
   out.append(text.slice(at));
@@ -562,21 +549,10 @@ function render(force = false) {
 
   if (session.edit && !all.some(e => e.id === session.edit.id)) session.edit = null;
 
-  const counts = new Map();
-  for (const e of all) for (const t of tagsOf(e.text)) counts.set(t, (counts.get(t) || 0) + 1);
-  if (filterTag && !counts.has(filterTag)) filterTag = '';
-  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t]) => t);
-  if (filterTag && !top.includes(filterTag)) top.unshift(filterTag);
-  $('tags').replaceChildren(...top.map(t => {
-    const b = el('button', { type: 'button', textContent: `#${t}`, onclick: () => pickTag(t) });
-    b.setAttribute('aria-pressed', String(t === filterTag));
-    return b;
-  }));
-
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
   const found = all.filter(e => {
     const text = [e.text, ...(e.done || [])].join(' ').toLowerCase();
-    return (!$('filter').value || kindOf(e) === $('filter').value) && (!filterTag || tagsOf(e.text).includes(filterTag)) && words.every(w => text.includes(w));
+    return (!$('filter').value || kindOf(e) === $('filter').value) && words.every(w => text.includes(w));
   });
 
   const waiting = new Set(session.queue.map(q => q.op.entry?.id || q.op.id));
