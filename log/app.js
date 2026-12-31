@@ -1,21 +1,23 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=5';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=5';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=6';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=6';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
 const PHOTO_MAX = 1600;
 
-// 종류가 없는 예전 기록은 메모로 본다
+// 종류가 없는 예전 기록은 기타(memo)로 본다
 const KINDS = {
-  memo: { label: '메모', hint: '지금 무슨 생각을 하고 있나요?' },
+  memo: { label: '기타', hint: '지금 무슨 생각을 하고 있나요?' },
   insight: { label: '인사이트', hint: '새로 알게 된 것, 나중에 다시 보고 싶은 생각을 적어 보세요' },
+  resolve: { label: '다짐', hint: '앞으로 어떻게 하고 싶은지 적어 보세요' },
+  todo: { label: '할일메모', hint: '잊지 말고 해야 할 일을 적어 보세요' },
   feeling: { label: '감정', hint: '지금 어떤 기분인가요? 왜 그런 것 같나요?' },
   thanks: { label: '감사', hint: '오늘 고마웠던 일은 무엇인가요?' },
   morning: { label: '모닝페이지', hint: '오늘의 나에게 해주고 싶은 말이나 다짐을 적어 보세요' },
   routine: { label: '루틴' },
   photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
 };
-const MEMOS = ['memo', 'insight', 'feeling', 'thanks'];
+const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'memo'];
 const TABS = ['memo', 'morning', 'routine', 'photo'];
 const kindOf = entry => (KINDS[entry.kind] ? entry.kind : 'memo');
 const LINK = /https?:\/\/[^\s<>"]+/g;
@@ -306,7 +308,7 @@ function draftSoon() {
 
 function toggleButtons(box, kinds, active) {
   box.replaceChildren(...kinds.map(k => {
-    const b = el('button', { type: 'button', textContent: KINDS[k].label, onclick: () => { setKind(k); draftSoon(); } });
+    const b = el('button', { type: 'button', textContent: kinds === TABS && k === 'memo' ? '메모' : KINDS[k].label, onclick: () => { setKind(k); draftSoon(); } });
     b.setAttribute('aria-pressed', String(k === active));
     return b;
   }));
