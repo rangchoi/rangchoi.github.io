@@ -64,12 +64,12 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 /* 가로 폭을 똑같이 나눠 채우는 버튼들 */
 .memos, .quarters, .thirds, .halves { display: grid; }
-.memos { grid-template-columns: repeat(8, 1fr); }
+.memos { grid-template-columns: repeat(9, 1fr); }
 .quarters { grid-template-columns: repeat(4, 1fr); }
 .thirds { grid-template-columns: repeat(3, 1fr); }
 .halves { grid-template-columns: repeat(2, 1fr); }
 .memos button, .quarters button, .thirds button, .halves button { padding: 0; }
-@media (max-width: 600px) { .memos { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 600px) { .memos { grid-template-columns: repeat(5, 1fr); } .memos button:last-child { grid-column: span 2; } }
 #memos { margin-top: 12px; }
 #note-filters button:nth-child(-n+2) { grid-column: span 2; }
 
@@ -87,6 +87,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .kind.insight { --h: 215; --s: 75%; }
 .kind.resolve { --h: 265; --s: 60%; }
 .kind.todo { --h: 24; --s: 85%; }
+.kind.job { --h: 90; --s: 45%; }
 .kind.feeling { --h: 338; --s: 70%; }
 .kind.thanks { --h: 46; --s: 85%; }
 .kind.praise { --h: 145; --s: 50%; }

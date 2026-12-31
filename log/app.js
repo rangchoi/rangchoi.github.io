@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=29';
-import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=29';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=29';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=30';
+import { Blog, BLOG, SITE, pageHtml, photosIn } from './blog.js?v=30';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=30';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -15,6 +15,7 @@ const KINDS = {
   insight: { label: '인사이트', hint: '새로 알게 된 것, 나중에 다시 보고 싶은 생각을 적어 보세요' },
   resolve: { label: '다짐', hint: '나에게 해주고 싶은 말이나 다짐을 적어 보세요' },
   todo: { label: '할일메모', hint: '잊지 말고 해야 할 일을 적어 보세요' },
+  job: { label: '일', hint: '일하면서 배운 것, 고민한 것을 적어 보세요' },
   feeling: { label: '감정', hint: '지금 어떤 기분인가요? 왜 그런 것 같나요?' },
   thanks: { label: '감사', hint: '오늘 고마웠던 일은 무엇인가요?' },
   praise: { label: '칭찬', hint: '오늘 나를 칭찬해 주고 싶은 일은 무엇인가요?' },
@@ -24,7 +25,7 @@ const KINDS = {
   photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
   post: { label: '블로그' },
 };
-const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
+const MEMOS = ['insight', 'resolve', 'todo', 'job', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
 const SCORES = [[3, '초록', '잘함'], [2, '노랑', '보통'], [1, '빨강', '못함']];
 // 통제 노트: 상황(text)과 두 칸을 적고, 나중에 after에 어떻게 됐는지 남긴다
 const AREAS = [['work', '일'], ['life', '삶'], ['people', '관계'], ['etc', '기타']];
