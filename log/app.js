@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=18';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=18';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=19';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=19';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -353,7 +353,7 @@ function mark(area, sign) {
   while (value[from - 1] === '*') from--;
   while (value[to] === '*') to++;
   const parts = value.slice(from, to).split('\n').map(line => {
-    const [, lead, open, text, close, tail] = line.match(/^(\s*)(\**)(.*?)(\**)(\s*)$/);
+    const [, lead, open, text, close, tail] = line.match(/^(\s*)(\**)([^]*?)(\**)(\s*)$/);
     return { lead, text, tail, n: Math.min(open.length, close.length, 3) };
   });
   const has = p => (sign === '**' ? p.n >= 2 : p.n % 2 === 1);
@@ -381,11 +381,15 @@ const marks = area => el('span', { className: 'marks' }, ...[['**', '굵게', 'b
   el('button', { type: 'button', className, textContent: label, onpointerdown: e => e.preventDefault(), onmousedown: e => e.preventDefault(), onclick: () => mark(area, sign) })));
 
 document.addEventListener('keydown', event => {
-  const sign = { KeyB: '**', KeyI: '*' }[event.code];
-  if (!sign || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
-  if (event.target.tagName !== 'TEXTAREA' || event.target.id === 'motto-text') return;
+  const area = event.target;
+  const sign = { KeyB: '**', KeyI: '*' }[event.code] || { b: '**', i: '*', 'ㅠ': '**', 'ㅑ': '*' }[event.key.toLowerCase()];
+  if (!sign || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+  if (area.tagName !== 'TEXTAREA' || area.id === 'motto-text') return;
   event.preventDefault();
-  mark(event.target, sign);
+  if (!event.isComposing) { mark(area, sign); return; }
+  // 한글 마지막 글자를 조합하는 중이면, 글자를 먼저 끝맺은 다음 감싼다
+  area.blur();
+  setTimeout(() => { area.focus(); mark(area, sign); });
 });
 $('text').before(marks($('text')));
 
@@ -1011,9 +1015,24 @@ function render(force = false) {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveDraft().catch(() => {});
-  else sync();
+  else { sync(); checkUpdate(); }
 });
 window.addEventListener('online', sync);
+
+// 앱을 계속 켜 두면 예전 코드가 남는다. 새 버전이 나왔으면 알려준다
+const versionIn = text => text.match(/app\.js\?v=(\d+)/)?.[1];
+async function checkUpdate() {
+  try {
+    const res = await fetch('./', { cache: 'no-store' });
+    const live = res.ok && versionIn(await res.text());
+    if (live && Number(live) > Number(versionIn(import.meta.url))) $('update').hidden = false;
+  } catch { /* 인터넷이 없으면 다음에 본다 */ }
+}
+setInterval(() => { if (!document.hidden) checkUpdate(); }, 10 * 60 * 1000);
+$('update').onclick = async () => {
+  await saveDraft().catch(() => {});
+  location.reload();
+};
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
