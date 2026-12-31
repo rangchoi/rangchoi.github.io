@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=9';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=9';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=10';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=10';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -9,20 +9,21 @@ const PHOTO_MAX = 1600;
 const KINDS = {
   memo: { label: '기타', hint: '지금 무슨 생각을 하고 있나요?' },
   insight: { label: '인사이트', hint: '새로 알게 된 것, 나중에 다시 보고 싶은 생각을 적어 보세요' },
-  resolve: { label: '다짐', hint: '앞으로 어떻게 하고 싶은지 적어 보세요' },
+  resolve: { label: '다짐', hint: '나에게 해주고 싶은 말이나 다짐을 적어 보세요' },
   todo: { label: '할일메모', hint: '잊지 말고 해야 할 일을 적어 보세요' },
   feeling: { label: '감정', hint: '지금 어떤 기분인가요? 왜 그런 것 같나요?' },
   thanks: { label: '감사', hint: '오늘 고마웠던 일은 무엇인가요?' },
   praise: { label: '칭찬', hint: '오늘 나를 칭찬해 주고 싶은 일은 무엇인가요?' },
   regret: { label: '아쉬움', hint: '무엇이 아쉬웠나요? 다음엔 어떻게 해보고 싶나요?' },
-  morning: { label: '모닝페이지', hint: '오늘의 나에게 해주고 싶은 말이나 다짐을 적어 보세요' },
   routine: { label: '루틴' },
   photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
 };
 const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
-const TABS = ['memo', 'morning', 'routine', 'photo'];
+const TABS = ['memo', 'routine', 'photo'];
 const tabOf = k => (MEMOS.includes(k) ? 'memo' : k);
-const kindOf = entry => (KINDS[entry.kind] ? entry.kind : 'memo');
+// 없앤 모닝페이지(morning)로 쓴 글은 다짐으로 본다
+const known = k => (k === 'morning' ? 'resolve' : KINDS[k] ? k : 'memo');
+const kindOf = entry => known(entry.kind);
 const LINK = /https?:\/\/[^\s<>"]+/g;
 
 const $ = id => document.getElementById(id);
@@ -79,8 +80,10 @@ async function enter(vault, token) {
   $('renew').hidden = true;
   show('main');
   // 메모로 시작하되, 쓰던 글이 있으면 그 종류로 돌아간다
-  const last = KINDS[draft?.kind] ? draft.kind : 'memo';
+  const last = known(draft?.kind);
   texts = draft?.texts || { [tabOf(last)]: draft?.text || '' };
+  if (texts.morning) texts.memo = [texts.memo, texts.morning].filter(Boolean).join('\n\n');
+  delete texts.morning;
   kind = texts[tabOf(last)] ? last : 'memo';
   $('text').value = texts[tabOf(kind)] || '';
   setKind(kind);
@@ -471,7 +474,7 @@ function body(text) {
 
 function editor(entry) {
   const area = el('textarea', { value: session.edit.text, ariaLabel: '기록 고치기' });
-  const pick = el('select', { ariaLabel: '기록 종류' }, ...[...MEMOS, 'morning'].map(k => el('option', { value: k, textContent: KINDS[k].label })));
+  const pick = el('select', { ariaLabel: '기록 종류' }, ...MEMOS.map(k => el('option', { value: k, textContent: KINDS[k].label })));
   const fixed = kindOf(entry) === 'photo';
   pick.hidden = fixed;
   pick.value = session.edit.kind || kindOf(entry);
