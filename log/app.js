@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=10';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=10';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=11';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=11';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -24,6 +24,16 @@ const tabOf = k => (MEMOS.includes(k) ? 'memo' : k);
 // 없앤 모닝페이지(morning)로 쓴 글은 다짐으로 본다
 const known = k => (k === 'morning' ? 'resolve' : KINDS[k] ? k : 'memo');
 const kindOf = entry => known(entry.kind);
+// 메모는 종류를 여러 개 가질 수 있다. 하나뿐이면 kinds 없이 kind만 둔다
+const kindsOf = entry => (entry.kinds ? [...new Set(entry.kinds.map(known))] : [kindOf(entry)]);
+const kindFields = list => ({ kind: list[0], kinds: list.length > 1 ? list : undefined });
+
+// 기타는 아무것도 고르지 않은 상태라 다른 종류와 함께 고르지 않는다
+function toggled(list, k) {
+  const next = list.includes(k) ? list.filter(x => x !== k) : [...list, k];
+  const real = MEMOS.filter(x => x !== 'memo' && next.includes(x));
+  return k === 'memo' || !real.length ? ['memo'] : real;
+}
 const LINK = /https?:\/\/[^\s<>"]+/g;
 
 const $ = id => document.getElementById(id);
@@ -34,7 +44,8 @@ const el = (tag, props = {}, ...children) => {
 };
 
 let session = null; // { vault, store, cache: {월: {sha, entries}}, queue: [{key, op}], edit }
-let kind = 'memo';
+let kind = 'memo'; // 지금 탭의 종류. 메모 탭에서는 picks의 첫 번째
+let picks = ['memo'];
 let texts = {}; // 탭마다 따로 두는 쓰던 글
 let picked = null; // 올리려고 고른 사진 { data, size }
 let editingRoutines = false;
@@ -84,7 +95,8 @@ async function enter(vault, token) {
   texts = draft?.texts || { [tabOf(last)]: draft?.text || '' };
   if (texts.morning) texts.memo = [texts.memo, texts.morning].filter(Boolean).join('\n\n');
   delete texts.morning;
-  kind = texts[tabOf(last)] ? last : 'memo';
+  picks = draft?.picks || [tabOf(last) === 'memo' ? last : 'memo'];
+  kind = texts[tabOf(last)] && tabOf(last) !== 'memo' ? last : picks[0];
   $('text').value = texts[tabOf(kind)] || '';
   setKind(kind);
   if (!$('text').hidden) $('text').focus();
@@ -267,7 +279,7 @@ let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
   if (!session || kind === 'routine' || saving) return;
-  const chosen = kind, text = $('text').value.trim();
+  const chosen = kind, kinds = tabOf(kind) === 'memo' ? picks : [kind], text = $('text').value.trim();
   saving = true;
   try {
     // 고른 사진이 준비되기 전에 눌러도 사진이 빠지지 않게 기다린다
@@ -277,7 +289,7 @@ $('compose').onsubmit = async event => {
       if (chosen === 'photo') $('photo-msg').textContent = '한 줄이나 사진 중 하나는 있어야 해요.';
       return;
     }
-    const entry = { id: crypto.randomUUID(), ...stamp(), ...(chosen !== 'memo' && { kind: chosen }), text };
+    const entry = { id: crypto.randomUUID(), ...stamp(), ...(chosen !== 'memo' && kindFields(kinds)), text };
     const op = { type: 'put', month: monthOf(entry), entry };
     if (photo) {
       op.photo = entry.photo = `photos/${entry.created.slice(0, 4)}/${entry.id}.jpg`;
@@ -313,7 +325,7 @@ let draftTimer;
 function saveDraft() {
   clearTimeout(draftTimer);
   if (!session) return Promise.resolve();
-  return session.vault.set('draft', { texts: { ...texts, [tabOf(kind)]: $('text').value }, kind, edit: session.edit });
+  return session.vault.set('draft', { texts: { ...texts, [tabOf(kind)]: $('text').value }, kind, picks, edit: session.edit });
 }
 function draftSoon() {
   clearTimeout(draftTimer);
@@ -322,10 +334,10 @@ function draftSoon() {
 
 /* ---------- 기록 종류 ---------- */
 
-function toggleButtons(box, kinds, active) {
+function toggleButtons(box, kinds, active, choose) {
   box.replaceChildren(...kinds.map(k => {
-    const b = el('button', { type: 'button', textContent: kinds === TABS && k === 'memo' ? '메모' : KINDS[k].label, onclick: () => { setKind(k); draftSoon(); } });
-    b.setAttribute('aria-pressed', String(k === active));
+    const b = el('button', { type: 'button', textContent: kinds === TABS && k === 'memo' ? '메모' : KINDS[k].label, onclick: () => choose(k) });
+    b.setAttribute('aria-pressed', String(active.includes(k)));
     return b;
   }));
 }
@@ -340,8 +352,8 @@ function setKind(next) {
   }
   kind = next;
   const memo = MEMOS.includes(kind);
-  toggleButtons($('tabs'), TABS, memo ? 'memo' : kind);
-  toggleButtons($('memos'), MEMOS, kind);
+  toggleButtons($('tabs'), TABS, [tabOf(kind)], k => { setKind(k === 'memo' ? picks[0] : k); draftSoon(); });
+  toggleButtons($('memos'), MEMOS, picks, k => { picks = toggled(picks, k); setKind(picks[0]); draftSoon(); });
   $('memos').hidden = $('filter').hidden = !memo;
   $('photo-box').hidden = kind !== 'photo';
   $('routine-box').hidden = kind !== 'routine';
@@ -474,11 +486,12 @@ function body(text) {
 
 function editor(entry) {
   const area = el('textarea', { value: session.edit.text, ariaLabel: '기록 고치기' });
-  const pick = el('select', { ariaLabel: '기록 종류' }, ...MEMOS.map(k => el('option', { value: k, textContent: KINDS[k].label })));
   const fixed = kindOf(entry) === 'photo';
-  pick.hidden = fixed;
-  pick.value = session.edit.kind || kindOf(entry);
-  pick.onchange = () => { session.edit.kind = pick.value; draftSoon(); };
+  const before = kindsOf(entry);
+  const pick = el('div', { className: 'chips memos', role: 'group', ariaLabel: '메모 종류', hidden: fixed });
+  const chosen = () => session.edit.kinds || before;
+  const draw = () => toggleButtons(pick, MEMOS, chosen(), k => { session.edit.kinds = toggled(chosen(), k); draw(); draftSoon(); });
+  if (!fixed) draw();
   const close = () => { session.edit = null; saveDraft().catch(() => {}); render(true); };
   const form = el('form', {
     className: 'editor',
@@ -486,15 +499,15 @@ function editor(entry) {
       event.preventDefault();
       const text = area.value.trim();
       if (!text && !entry.photo) return;
-      const next = fixed ? 'photo' : pick.value;
+      const next = chosen();
       try {
-        if (text !== entry.text || next !== kindOf(entry)) {
-          await change({ type: 'put', month: monthOf(entry), entry: { ...entry, kind: next, text, updated: nowLocal() } });
+        if (text !== entry.text || next.join() !== before.join()) {
+          await change({ type: 'put', month: monthOf(entry), entry: { ...entry, ...kindFields(next), text, updated: nowLocal() } });
         }
         close();
       } catch { status('이 기기에 저장하지 못했어요.', true); }
     },
-  }, area, el('div', { className: 'actions' }, pick,
+  }, pick, area, el('div', { className: 'actions' },
     el('button', { type: 'button', textContent: '취소', onclick: close }),
     el('button', { type: 'submit', className: 'primary', textContent: '저장' })));
   area.oninput = () => { session.edit.text = area.value; fit(area); draftSoon(); };
@@ -544,7 +557,7 @@ function item(entry, waiting) {
   const li = el('li');
   if (session.edit?.id === entry.id) { li.append(editor(entry)); return li; }
   const meta = el('div', { className: 'meta' },
-    el('span', { className: 'kind', textContent: KINDS[k].label }));
+    el('span', { className: 'kind', textContent: kindsOf(entry).map(x => KINDS[x].label).join(' · ') }));
   // 루틴과 지난 날짜로 남긴 기록은 시각이 의미가 없다
   if (k !== 'routine' && !entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
   meta.append(el('span', { className: 'gap' }));
@@ -590,7 +603,7 @@ function render(force = false) {
   const inTab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind));
   const found = inTab.filter(e => {
     const text = [e.text, ...(e.done || [])].join(' ').toLowerCase();
-    return (!$('filter').value || kindOf(e) === $('filter').value) && words.every(w => text.includes(w));
+    return (!$('filter').value || kindsOf(e).includes($('filter').value)) && words.every(w => text.includes(w));
   });
 
   const waiting = new Set(session.queue.map(q => q.op.entry?.id || q.op.id));

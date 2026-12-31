@@ -95,7 +95,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 #routine-list label { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 #routine-list input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 #routine-form label { display: block; margin: 8px 0; font-size: 15px; }
-.editor select { margin-right: auto; height: 44px; font-size: 15px; }
+.editor textarea { margin-top: 8px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 480px) { #memos { display: grid; grid-template-columns: repeat(4, 1fr); } #memos button { padding: 0; } }
+@media (max-width: 480px) { .memos { display: grid; grid-template-columns: repeat(4, 1fr); } .memos button { padding: 0; } }
