@@ -108,7 +108,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .photo { display: block; max-width: 100%; width: auto; height: auto; max-height: 480px; margin: 4px 0 8px; border-radius: 8px; background: var(--soft); }
 
 /* 루틴 */
-#routine-box { margin-top: 8px; }
+#routine-box { margin-top: 12px; }
 #routine-list, #routine-names, .notes { list-style: none; margin: 0; padding: 0; }
 .routine-row, #routine-names li { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
 .routine-row > button, #routine-names button { margin-right: -12px; }
@@ -129,7 +129,8 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .notes time { flex: none; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .notes time:empty { display: none; }
 .notes span { flex: 1; white-space: pre-wrap; }
-.notes button { flex: none; padding: 0 6px; font-size: 14px; }
+.notes button { flex: none; padding: 0 8px; font-size: 14px; }
+.notes button:last-child { margin-right: -8px; }
 #routine-list .notes, .note-form { padding-left: 12px; }
 .note-form { padding-bottom: 12px; }
 .note-form .one-line { min-height: 48px; }
@@ -181,3 +182,9 @@ strong { font-weight: 700; }
 .memos { display: grid; grid-template-columns: repeat(8, 1fr); }
 .memos button { padding: 0; }
 @media (max-width: 600px) { .memos { grid-template-columns: repeat(4, 1fr); } }
+
+.quarters { display: grid; grid-template-columns: repeat(4, 1fr); }
+.thirds { display: grid; grid-template-columns: repeat(3, 1fr); }
+.quarters button, .thirds button { padding: 0; }
+#note-filters button:nth-child(-n+2) { grid-column: span 2; }
+#memos { margin-top: 12px; }

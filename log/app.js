@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=20';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=20';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=21';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=21';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -627,7 +627,7 @@ const field = (label, area) => el('label', { className: 'field' }, label, area);
 
 // 새로 쓸 때와 고칠 때 같은 칸을 쓴다. 적는 대로 note에 담긴다
 function controlFields(note) {
-  const areas = el('div', { className: 'chips', role: 'group', ariaLabel: '어디의 일인가요?' });
+  const areas = el('div', { className: 'chips quarters', role: 'group', ariaLabel: '어디의 일인가요?' });
   const draw = () => areas.replaceChildren(...AREAS.map(([k, label]) => chip(label, note.area === k, () => { note.area = k; draw(); draftSoon(); })));
   draw();
   return [
@@ -682,7 +682,7 @@ function controlEditor(entry) {
   } });
   if (note) form.append(...controlFields(note));
   else {
-    const results = el('div', { className: 'chips', role: 'group', ariaLabel: '실행했나요?' });
+    const results = el('div', { className: 'chips thirds', role: 'group', ariaLabel: '실행했나요?' });
     const draw = () => results.replaceChildren(...RESULTS.map(([k, label]) => chip(label, after.result === k, () => { after.result = after.result === k ? undefined : k; draw(); draftSoon(); })));
     draw();
     form.append(...noteBody(entry), el('p', { className: 'field', textContent: '실행했나요?' }), results,
@@ -702,11 +702,10 @@ function controlItem(entry, waiting, searching) {
   const li = el('li', { className: 'control' });
   if (session.edit?.id === entry.id) { li.append(controlEditor(entry)); return li; }
   const open = searching || (openCards.get(entry.id) ?? !entry.after);
-  const meta = el('div', { className: 'meta' }, el('span', { className: `kind ${entry.area}`, textContent: nameOf(AREAS, entry.area) || '기타' }));
+  const meta = el('div', { className: 'meta' }, el('span', { className: 'kinds' }, el('span', { className: `kind ${entry.area}`, textContent: nameOf(AREAS, entry.area) || '기타' })));
   if (!entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
   meta.append(el('span', { className: 'gap' }));
-  if (waiting) meta.append(el('span', { textContent: '저장 대기 ·' }));
-  meta.append(el('span', { textContent: nameOf(STATES, entry.after ? 'had' : 'need') }));
+  if (waiting) meta.append(el('span', { textContent: '저장 대기' }));
   li.append(meta);
 
   if (open) li.append(...noteBody(entry));
@@ -726,6 +725,8 @@ function controlItem(entry, waiting, searching) {
   };
   const buttons = el('div', { className: 'card-actions' },
     el('button', { type: 'button', className: entry.after ? '' : 'primary', textContent: entry.after ? '후속 기록 수정' : '후속 기록 남기기', onclick: edit({ after: { result: entry.after?.result, text: entry.after?.text } }) }),
+  );
+  meta.append(
     el('button', { type: 'button', textContent: '수정', onclick: edit({ note: written(entry) }) }),
     el('button', { type: 'button', textContent: '삭제', onclick: () => {
       if (confirm('이 노트를 지울까요?')) change({ type: 'del', month: monthOf(entry), id: entry.id }).catch(() => status('지우지 못했어요.', true));
@@ -942,8 +943,9 @@ function item(entry, waiting) {
   const k = kindOf(entry);
   const li = el('li');
   if (session.edit?.id === entry.id) { li.append(editor(entry)); return li; }
-  const meta = el('div', { className: 'meta' },
-    el('span', { className: 'kinds' }, ...kindsOf(entry).map(x => el('span', { className: `kind ${x}`, textContent: KINDS[x].label }))));
+  const meta = el('div', { className: 'meta' });
+  // 하루기록 탭에는 하루기록만 있으니 종류 이름을 붙이지 않는다
+  if (k !== 'photo') meta.append(el('span', { className: 'kinds' }, ...kindsOf(entry).map(x => el('span', { className: `kind ${x}`, textContent: KINDS[x].label }))));
   // 지난 날짜로 남긴 기록은 시각이 의미가 없다
   if (!entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
   meta.append(el('span', { className: 'gap' }));
