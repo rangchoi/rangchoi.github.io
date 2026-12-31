@@ -106,6 +106,7 @@ textarea { display: block; min-height: 104px; resize: none; line-height: 1.6; }
 .editor { padding-top: 12px; }
 #empty { margin-top: 36px; }
 #more { margin-top: 16px; }
+#archive { display: block; margin-top: 24px; }
 
 #update { display: block; width: 100%; margin-bottom: 12px; }
 

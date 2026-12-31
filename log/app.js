@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=25';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=25';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=26';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=26';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -418,20 +418,36 @@ function bullet(area) {
   area.dispatchEvent(new Event('input'));
 }
 
-// 글머리표 줄에서 줄을 바꾸면 다음 줄도 이어 준다. 빈 글머리표에서 줄을 바꾸면 끝낸다
+// 글머리표 줄에서 줄을 바꾸면 다음 줄도 이어 준다. 빈 글머리표에서 줄을 바꾸거나 Shift+Enter를 누르면 끝낸다
+let softBreak = false;
+document.addEventListener('keydown', event => {
+  // 폰 키보드는 대문자 상태를 Shift로 알려주기도 해서 마우스를 쓰는 기기에서만 본다
+  if (event.key === 'Enter') softBreak = event.shiftKey && matchMedia('(pointer: fine)').matches;
+});
 document.addEventListener('input', event => {
   const area = event.target;
   if (area.tagName !== 'TEXTAREA' || area.id === 'motto-text') return;
   if (!['insertLineBreak', 'insertParagraph'].includes(event.inputType) && !(event.inputType === 'insertText' && event.data === '\n')) return;
+  if (softBreak) { softBreak = false; return; }
+  const { value } = area;
+  // 키보드가 줄바꿈을 다 끝낸 다음에 손댄다. 그사이 글이 바뀌었으면 그대로 둔다
+  setTimeout(() => { if (area.isConnected && area.value === value) continueBullet(area); });
+});
+function continueBullet(area) {
   const at = area.selectionStart, { value } = area;
   if (at !== area.selectionEnd || value[at - 1] !== '\n') return;
   const from = value.lastIndexOf('\n', at - 2) + 1;
   const m = /^( *[-•] +)(.*)$/.exec(value.slice(from, at - 1));
   if (!m) return;
+  // 내용이 있으면 새 글머리표를 넣고, 비어 있으면 글머리표만 지운다. 줄은 어느 쪽이든 바뀐다
+  const next = m[2] ? value.slice(0, at) + m[1] + value.slice(at) : value.slice(0, from) + value.slice(at - 1);
+  const caret = m[2] ? at + m[1].length : from + 1;
   if (m[2]) replace(area, at, at, m[1]);
-  else replace(area, from, at, '');
+  else replace(area, from, at - 1, '');
+  if (area.value !== next) area.value = next; // 브라우저가 다르게 넣었으면 바로잡는다
+  area.setSelectionRange(caret, caret);
   area.dispatchEvent(new Event('input'));
-});
+}
 
 // Cmd+B 굵게, Cmd+I 기울임, Cmd+Shift+8 글머리표
 document.addEventListener('keydown', event => {
@@ -852,7 +868,14 @@ function refilter(next) {
 
 $('filter').onclick = () => setFilters(filters, $('filter-box').hidden);
 $('filter-clear').onclick = () => refilter([]);
-$('archive').onclick = () => { inArchive = !inArchive; limit = PAGE; render(true); };
+$('archive').onclick = () => {
+  inArchive = !inArchive;
+  limit = PAGE;
+  // 아카이브로 가는 버튼은 목록 맨 밑에, 돌아오는 버튼은 바로 보이게 목록 위에 둔다
+  render(true);
+  if (inArchive) $('find').scrollIntoView();
+  else scrollTo({ top: 0 });
+};
 $('more').onclick = () => { limit += PAGE; render(true); };
 
 /* ---------- 목록 그리기 ---------- */
@@ -1085,6 +1108,8 @@ function render(force = false) {
   const tab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind)), memo = tabOf(kind) === 'memo';
   const inTab = memo ? tab.filter(e => Boolean(e.archived) === inArchive) : tab;
   $('archive').hidden = !memo;
+  if (inArchive && $('list').previousElementSibling !== $('archive')) $('list').before($('archive'));
+  if (!inArchive && $('more').nextElementSibling !== $('archive')) $('more').after($('archive'));
   $('archive').textContent = inArchive ? '아카이브 보는 중 · 메모로 돌아가기' : `아카이브 ${tab.filter(e => e.archived).length}개`;
   const found = inTab.filter(e => {
     const text = [e.text, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text]), ...(kind === 'control' ? noteWords(e) : [])].join(' ').toLowerCase();
