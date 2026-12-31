@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=41';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=41';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=41';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=42';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=42';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=42';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -272,8 +272,9 @@ function group(items) {
 
 async function change(op) {
   const s = session;
-  // 새로 남기거나 고친 기록이 바로 보이게 그날을 편다
-  if (op.type === 'put' && op.month !== 'settings') openDays.set(tabOf(kindOf(op.entry)), op.entry.created.slice(0, 10));
+  // 닫아 둔 때에는 새로 남기거나 고친 기록이 바로 보이게 그날만 편다
+  const tab = op.type === 'put' && op.month !== 'settings' && tabOf(kindOf(op.entry));
+  if (openDays.has(tab)) openDays.set(tab, op.entry.created.slice(0, 10));
   const key = await s.vault.enqueue(op);
   s.queue.push({ key, op });
   render(true);
@@ -1191,7 +1192,7 @@ $('more').onclick = () => { limit += PAGE; render(true); };
 
 /* ---------- 목록 그리기 ---------- */
 
-// 탭마다 펴 둔 날짜 하나. 고르기 전에는 가장 최근 날을 펴고, null이면 모두 접는다
+// 처음에는 모든 날을 펴 둔다. 하나를 접으면 모두 닫히고(null), 그 뒤로는 누른 날 하나만 펴진다
 const openDays = new Map();
 function dayHead(day, count, open, onclick) {
   return el('h2', {}, el('button', { type: 'button', className: 'day-head', ariaExpanded: String(open), onclick },
@@ -1479,17 +1480,15 @@ function render(force = false) {
     if (!days.has(day)) days.set(day, []);
     days.get(day).push(e);
   }
-  // 찾거나 모아 볼 때는 처음에 찾은 날을 모두 펴 둔다
+  // 찾거나 모아 볼 때는 따로 기억해서, 닫아 두었어도 찾은 기록이 보인다
   const finding = words.length > 0 || filters.length > 0 || (kind === 'control' && Boolean(noteFilter.area || noteFilter.state));
   const tabKey = memo && inArchive ? 'archive' : tabOf(kind), key = finding ? JSON.stringify([tabKey, words, filters, noteFilter]) : tabKey;
-  const [first] = days.keys(), chosen = openDays.get(key), opened = chosen === null || days.has(chosen) ? chosen : undefined;
   $('list').replaceChildren(...[...days].map(([day, list]) => {
     // 고치는 기록이 있는 날은 접지 않는다
-    const open = (opened === undefined ? finding || day === first : day === opened) || list.some(e => e.id === session.edit?.id);
+    const open = (!openDays.has(key) || openDays.get(key) === day) || list.some(e => e.id === session.edit?.id);
     const toggle = event => {
       const top = event.currentTarget.getBoundingClientRect().top;
-      const alone = document.querySelectorAll('#list .day-head[aria-expanded="true"]').length === 1;
-      openDays.set(key, open && alone ? null : day);
+      openDays.set(key, open ? null : day);
       render(true);
       // 위쪽 날이 접혀도 누른 날짜가 손가락 밑에 그대로 있게 한다
       const head = document.querySelector(`#list [data-day="${day}"] .day-head`);
