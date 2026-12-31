@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=15';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=15';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=16';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=16';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -51,7 +51,7 @@ let filters = []; // 모아 볼 메모 종류. 비어 있으면 모두
 let texts = {}; // 탭마다 따로 두는 쓰던 글
 let picked = null; // 올리려고 고른 사진 { data, size }
 let editingRoutines = false;
-let openNote = null; // 쓰고 있는 루틴 메모 { name, text, id?, time?, written? }
+let openNote = null; // 쓰고 있는 루틴 메모 { day, name, text, id?, time?, written? }
 let limit = PAGE;
 
 /* ---------- 화면 전환 ---------- */
@@ -99,7 +99,7 @@ async function enter(vault, token) {
   texts = draft?.texts || { [tabOf(last)]: draft?.text || '' };
   if (texts.morning) texts.memo = [texts.memo, texts.morning].filter(Boolean).join('\n\n');
   delete texts.morning;
-  openNote = draft?.note || null;
+  openNote = draft?.note ? { day: today(), ...draft.note } : null;
   picks = draft?.picks || [tabOf(last) === 'memo' ? last : 'memo'];
   kind = texts[tabOf(last)] && tabOf(last) !== 'memo' ? last : picks[0];
   $('text').value = texts[tabOf(kind)] || '';
@@ -428,13 +428,13 @@ function renderRoutines(all, force) {
   const day = $('date').value || today(), list = routines();
   const entry = all.find(e => e.id === `routine-${day}`);
   const used = [...(entry?.done || []), ...(entry?.notes || []).map(n => n.name)];
-  const items = [...new Set([...(entry && day !== today() ? entry.items : list), ...used])];
+  const items = [...new Set([...list, ...(entry && day !== today() ? entry.items : []), ...used])];
   const editing = editingRoutines || !items.length;
   $('routine-form').hidden = !editing;
   $('routine-list').hidden = $('routine-edit').hidden = $('legend').hidden = editing;
   if (editing) { renderNames(list); return; }
 
-  const key = JSON.stringify([day, items, entry?.notes, openNote && [openNote.name, openNote.id]]);
+  const key = JSON.stringify([day, items, entry?.notes, openNote && [openNote.day, openNote.name, openNote.id]]);
   // 메모를 쓰는 중에 동기화가 끝나도 입력창을 새로 그리지 않는다
   if (key !== drawnRoutines && (force || !document.activeElement?.closest('.note-form'))) {
     drawnRoutines = key;
@@ -459,22 +459,22 @@ function routineRow(day, name, items, notes) {
   scores.dataset.name = name;
   const li = el('li', {}, el('div', { className: 'routine-row' },
     el('span', { className: 'routine-name', textContent: name }), scores,
-    el('button', { type: 'button', textContent: '메모', ariaLabel: `${name} 메모 쓰기`, onclick: () => writeNote({ name, text: '' }) })));
+    el('button', { type: 'button', textContent: '메모', ariaLabel: `${name} 메모 쓰기`, onclick: () => writeNote({ day, name, text: '' }) })));
   if (notes.length) li.append(el('ul', { className: 'notes' }, ...notes.map(n => el('li', {},
     el('time', { textContent: n.time }),
     el('span', { textContent: n.text }),
-    el('button', { type: 'button', textContent: '수정', ariaLabel: `메모 수정: ${n.text}`, onclick: () => writeNote({ ...n }) }),
+    el('button', { type: 'button', textContent: '수정', ariaLabel: `메모 수정: ${n.text}`, onclick: () => writeNote({ ...n, day }) }),
     el('button', { type: 'button', textContent: '삭제', ariaLabel: `메모 삭제: ${n.text}`, onclick: () => {
       if (!confirm('이 메모를 지울까요?')) return;
       if (openNote?.id === n.id) openNote = null;
       routineChange(day, items, { type: 'unnote', note: n.id });
     } })))));
-  if (openNote?.name === name) li.append(noteForm(day, items));
+  if (openNote?.name === name && openNote.day === day) li.append(noteForm(day, items));
   return li;
 }
 
 function writeNote(note) {
-  const same = openNote && openNote.name === note.name && openNote.id === note.id;
+  const same = openNote && openNote.day === note.day && openNote.name === note.name && openNote.id === note.id;
   if (!same) {
     if (openNote?.text.trim() && !openNote.id && !confirm('쓰던 메모가 있어요. 지우고 새로 쓸까요?')) return;
     openNote = note;
@@ -650,19 +650,62 @@ function photo(entry) {
   return img;
 }
 
-function routineBody(entry) {
-  const out = el('div', { className: 'text' });
-  if (entry.done.length) out.append(
-    el('div', { className: 'kinds' }, ...entry.items.filter(n => entry.done.includes(n)).map(n => {
-      const [score, , word] = SCORES.find(([x]) => x === scoreOf(entry, n));
-      return el('span', { className: `kind s${score}`, title: word }, n, el('span', { className: 'sr-only', textContent: ` ${word}` }));
-    })));
-  for (const name of new Set((entry.notes || []).map(n => n.name))) {
-    out.append(el('p', { className: 'note-name', textContent: name }), el('ul', { className: 'notes' },
-      ...entry.notes.filter(n => n.name === name).map(n => el('li', {}, el('time', { textContent: n.time }), el('span', { textContent: n.text })))));
+/* 루틴은 월요일부터 일요일까지 한 주씩 표로 쌓는다 */
+const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const weekday = day => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+const weekOf = day => addDays(day, -weekday(day));
+const routineDay = entry => entry.id.slice('routine-'.length);
+const shortDay = day => `${Number(day.slice(5, 7))}.${Number(day.slice(8))}`;
+const DAYS = [...'월화수목금토일'];
+const openWeeks = new Map(); // 주마다 메모를 펼쳤는지
+
+function weekSection(monday, entries, words) {
+  const now = today(), thisWeek = weekOf(now), days = DAYS.map((_, n) => addDays(monday, n));
+  const byDay = new Map(entries.map(e => [routineDay(e), e]));
+  const mine = days.flatMap(d => byDay.get(d) || []);
+  const list = routines();
+  const seen = new Set(mine.flatMap(e => [...e.items, ...e.done, ...(e.notes || []).map(n => n.name)]));
+  const names = [...new Set([...list.filter(n => monday === thisWeek || seen.has(n)), ...seen])];
+
+  const head = el('tr', {}, el('td'), ...days.map((d, n) => {
+    const th = el('th', { scope: 'col', className: d === now ? 'now' : '' }, DAYS[n], el('small', { textContent: Number(d.slice(8)) }));
+    return th;
+  }));
+  const rows = names.map(name => el('tr', {}, el('th', { scope: 'row', textContent: name }), ...days.map(d => {
+    const [score, , word] = SCORES.find(([x]) => x === scoreOf(byDay.get(d), name)) || [0, '', '아직'];
+    return el('td', {}, el('button', {
+      type: 'button', className: `cell s${score}`, disabled: d > now, title: word, ariaLabel: `${shortDay(d)} ${name} ${word}`,
+      onclick: () => { $('date').value = d; editingRoutines = false; render(true); scrollTo({ top: 0 }); },
+    }));
+  })));
+
+  const label = monday === thisWeek ? '이번 주' : monday === addDays(thisWeek, -7) ? '지난주' : '';
+  const section = el('section', { className: 'week' },
+    el('h2', {}, label, el('span', { className: label ? 'muted' : '', textContent: `${shortDay(monday)} – ${shortDay(days[6])}` })),
+    el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows)));
+
+  const hit = n => words.every(w => `${n.name} ${n.text}`.toLowerCase().includes(w));
+  const noted = mine.map(e => [routineDay(e), (e.notes || []).filter(hit)]).filter(([, notes]) => notes.length).reverse();
+  if (noted.length) {
+    const details = el('details', { open: words.length > 0 || (openWeeks.get(monday) ?? monday === thisWeek) },
+      el('summary', { textContent: `메모 ${noted.reduce((sum, [, notes]) => sum + notes.length, 0)}개` }),
+      ...noted.map(([d, notes]) => el('div', { className: 'noted' },
+        el('h3', { textContent: `${shortDay(d)} ${DAYS[weekday(d)]}` }),
+        el('ul', { className: 'notes' }, ...notes.map(n => el('li', {}, el('b', { textContent: n.name }), el('time', { textContent: n.time }), el('span', { textContent: n.text })))))));
+    details.firstChild.onclick = () => openWeeks.set(monday, !details.open);
+    section.append(details);
   }
-  if (!out.childNodes.length) out.append(el('p', { className: 'muted', textContent: '아직 기록한 루틴이 없어요.' }));
-  return out;
+  return section;
+}
+
+function renderWeeks(all, found, words) {
+  const weeks = new Set(found.map(e => weekOf(routineDay(e))));
+  if (!words.length && routines().length) weeks.add(weekOf(today()));
+  const sorted = [...weeks].sort().reverse();
+  $('list').replaceChildren(...sorted.slice(0, limit).map(w => weekSection(w, all, words)));
+  $('empty').hidden = sorted.length > 0;
+  $('empty').textContent = words.length ? '찾는 기록이 없어요.' : '위에 루틴을 추가하면 여기에 한 주씩 쌓여요.';
+  $('more').hidden = sorted.length <= limit;
 }
 
 function item(entry, waiting) {
@@ -671,18 +714,12 @@ function item(entry, waiting) {
   if (session.edit?.id === entry.id) { li.append(editor(entry)); return li; }
   const meta = el('div', { className: 'meta' },
     el('span', { className: 'kinds' }, ...kindsOf(entry).map(x => el('span', { className: `kind ${x}`, textContent: KINDS[x].label }))));
-  // 루틴과 지난 날짜로 남긴 기록은 시각이 의미가 없다
-  if (k !== 'routine' && !entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
+  // 지난 날짜로 남긴 기록은 시각이 의미가 없다
+  if (!entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
   meta.append(el('span', { className: 'gap' }));
   if (waiting) meta.append(el('span', { textContent: '저장 대기' }));
   meta.append(
     el('button', { type: 'button', textContent: '수정', onclick: () => {
-      if (k === 'routine') {
-        $('date').value = entry.created.slice(0, 10);
-        setKind('routine');
-        scrollTo({ top: 0 });
-        return;
-      }
       session.edit = { id: entry.id, text: entry.text };
       render(true);
       const area = document.querySelector('.editor textarea');
@@ -690,16 +727,13 @@ function item(entry, waiting) {
       area.setSelectionRange(area.value.length, area.value.length);
     } }),
     el('button', { type: 'button', textContent: '삭제', onclick: () => {
-      if (confirm(entry.notes?.length ? '이날의 루틴 기록과 메모를 모두 지울까요?' : '이 기록을 지울까요?')) {
+      if (confirm('이 기록을 지울까요?')) {
         change({ type: 'del', month: monthOf(entry), id: entry.id, ...(entry.photo && { photo: entry.photo }) }).catch(() => status('지우지 못했어요.', true));
       }
     } }));
   li.append(meta);
-  if (k === 'routine') li.append(routineBody(entry));
-  else {
-    if (entry.photo) li.append(photo(entry));
-    if (entry.text) li.append(body(entry.text));
-  }
+  if (entry.photo) li.append(photo(entry));
+  if (entry.text) li.append(body(entry.text));
   return li;
 }
 
@@ -718,6 +752,8 @@ function render(force = false) {
     const text = [e.text, ...(e.done || []), ...(e.notes || []).flatMap(n => [n.name, n.text])].join(' ').toLowerCase();
     return (!filters.length || kindsOf(e).some(k => filters.includes(k))) && words.every(w => text.includes(w));
   });
+
+  if (kind === 'routine') { renderWeeks(inTab, found, words); return; }
 
   const waiting = new Set(session.queue.map(q => q.op.entry?.id || q.op.id));
   const days = new Map();
