@@ -1,5 +1,5 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=8';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=8';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js?v=9';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=9';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
@@ -21,6 +21,7 @@ const KINDS = {
 };
 const MEMOS = ['insight', 'resolve', 'todo', 'feeling', 'thanks', 'praise', 'regret', 'memo'];
 const TABS = ['memo', 'morning', 'routine', 'photo'];
+const tabOf = k => (MEMOS.includes(k) ? 'memo' : k);
 const kindOf = entry => (KINDS[entry.kind] ? entry.kind : 'memo');
 const LINK = /https?:\/\/[^\s<>"]+/g;
 
@@ -33,6 +34,7 @@ const el = (tag, props = {}, ...children) => {
 
 let session = null; // { vault, store, cache: {월: {sha, entries}}, queue: [{key, op}], edit }
 let kind = 'memo';
+let texts = {}; // 탭마다 따로 두는 쓰던 글
 let picked = null; // 올리려고 고른 사진 { data, size }
 let editingRoutines = false;
 let limit = PAGE;
@@ -70,7 +72,6 @@ async function enter(vault, token) {
   const draft = await vault.get('draft');
   s.edit = draft?.edit || null;
   session = s;
-  $('text').value = draft?.text || '';
   $('search').value = $('filter').value = '';
   $('date').value = $('date').max = today();
   setPhoto(null);
@@ -78,7 +79,11 @@ async function enter(vault, token) {
   $('renew').hidden = true;
   show('main');
   // 메모로 시작하되, 쓰던 글이 있으면 그 종류로 돌아간다
-  setKind(draft?.text && KINDS[draft.kind] ? draft.kind : 'memo');
+  const last = KINDS[draft?.kind] ? draft.kind : 'memo';
+  texts = draft?.texts || { [tabOf(last)]: draft?.text || '' };
+  kind = texts[tabOf(last)] ? last : 'memo';
+  $('text').value = texts[tabOf(kind)] || '';
+  setKind(kind);
   if (!$('text').hidden) $('text').focus();
   sync();
 }
@@ -259,12 +264,12 @@ let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
   if (!session || kind === 'routine' || saving) return;
-  const chosen = kind;
+  const chosen = kind, text = $('text').value.trim();
   saving = true;
   try {
     // 고른 사진이 준비되기 전에 눌러도 사진이 빠지지 않게 기다린다
     if (chosen === 'photo' && !(await preparing)) return;
-    const text = $('text').value.trim(), photo = chosen === 'photo' ? picked : null;
+    const photo = chosen === 'photo' ? picked : null;
     if (!text && !photo) {
       if (chosen === 'photo') $('photo-msg').textContent = '한 줄이나 사진 중 하나는 있어야 해요.';
       return;
@@ -277,7 +282,9 @@ $('compose').onsubmit = async event => {
       await session.vault.set(`photo:${op.photo}`, photo.data);
     }
     await change(op);
-    if ($('text').value.trim() === text) $('text').value = '';
+    const tab = tabOf(chosen);
+    if (tab !== tabOf(kind)) texts[tab] = ''; // 저장하는 사이 다른 탭으로 옮겼다
+    else if ($('text').value.trim() === text) $('text').value = '';
     if (picked === photo) setPhoto(null);
     $('date').value = $('date').max = today();
     fit($('text'));
@@ -303,7 +310,7 @@ let draftTimer;
 function saveDraft() {
   clearTimeout(draftTimer);
   if (!session) return Promise.resolve();
-  return session.vault.set('draft', { text: $('text').value, kind, edit: session.edit });
+  return session.vault.set('draft', { texts: { ...texts, [tabOf(kind)]: $('text').value }, kind, edit: session.edit });
 }
 function draftSoon() {
   clearTimeout(draftTimer);
@@ -321,11 +328,18 @@ function toggleButtons(box, kinds, active) {
 }
 
 function setKind(next) {
+  const from = tabOf(kind), to = tabOf(next);
+  if (from !== to) {
+    texts[from] = $('text').value;
+    $('text').value = texts[to] || '';
+    $('search').value = $('filter').value = '';
+    limit = PAGE;
+  }
   kind = next;
   const memo = MEMOS.includes(kind);
   toggleButtons($('tabs'), TABS, memo ? 'memo' : kind);
   toggleButtons($('memos'), MEMOS, kind);
-  $('memos').hidden = !memo;
+  $('memos').hidden = $('filter').hidden = !memo;
   $('photo-box').hidden = kind !== 'photo';
   $('routine-box').hidden = kind !== 'routine';
   $('text').hidden = $('save').hidden = kind === 'routine';
@@ -570,7 +584,8 @@ function render(force = false) {
   if (session.edit && !all.some(e => e.id === session.edit.id)) session.edit = null;
 
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = all.filter(e => {
+  const inTab = all.filter(e => tabOf(kindOf(e)) === tabOf(kind));
+  const found = inTab.filter(e => {
     const text = [e.text, ...(e.done || [])].join(' ').toLowerCase();
     return (!$('filter').value || kindOf(e) === $('filter').value) && words.every(w => text.includes(w));
   });
@@ -588,7 +603,7 @@ function render(force = false) {
   document.querySelectorAll('.editor textarea').forEach(fit);
 
   $('empty').hidden = found.length > 0;
-  $('empty').textContent = all.length ? '찾는 기록이 없어요.' : '아직 기록이 없어요. 위에 첫 기록을 적어 보세요.';
+  $('empty').textContent = inTab.length ? '찾는 기록이 없어요.' : '아직 기록이 없어요. 위에 첫 기록을 적어 보세요.';
   $('more').hidden = found.length <= limit;
 }
 
@@ -600,7 +615,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', sync);
 
-$('filter').append(...[...MEMOS, 'morning', 'routine', 'photo'].map(k => el('option', { value: k, textContent: KINDS[k].label })));
+$('filter').append(...MEMOS.map(k => el('option', { value: k, textContent: KINDS[k].label })));
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
