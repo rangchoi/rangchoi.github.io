@@ -1,4 +1,5 @@
 // 기록을 비공개 GitHub 저장소의 entries/YYYY-MM.json 파일로 읽고 쓴다.
+// 루틴 목록은 entries/settings.json, 사진은 photos/YYYY/ 아래에 둔다.
 
 export class ApiError extends Error {
   constructor(status, message, rateLimited = false) {
@@ -8,13 +9,14 @@ export class ApiError extends Error {
   }
 }
 
-const PATH = /^entries\/(\d{4}-\d{2})\.json$/;
+const PATH = /^entries\/(\d{4}-\d{2}|settings)\.json$/;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 export const monthOf = entry => entry.created.slice(0, 7);
 
-export function encodeText(text) {
-  const bytes = new TextEncoder().encode(text);
+export const encodeText = text => encodeBytes(new TextEncoder().encode(text));
+
+export function encodeBytes(bytes) {
   let out = '';
   for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(out);
@@ -29,7 +31,13 @@ export function applyOps(entries, ops) {
   const byId = new Map(entries.map(e => [e.id, e]));
   for (const op of ops) {
     if (op.type === 'put') byId.set(op.entry.id, op.entry);
-    else byId.delete(op.id);
+    else if (op.type === 'check') {
+      // 루틴은 항목 하나씩 합쳐서, 다른 기기에서 체크한 것을 덮어쓰지 않는다
+      const old = byId.get(op.id) || { id: op.id, created: op.created, kind: 'routine', text: '', done: [] };
+      const done = old.done.filter(name => name !== op.name);
+      if (op.done) done.push(op.name);
+      byId.set(op.id, { ...old, items: op.items, done });
+    } else if (op.type === 'del') byId.delete(op.id);
   }
   return [...byId.values()].sort((a, b) => Date.parse(a.created) - Date.parse(b.created) || (a.id < b.id ? -1 : 1));
 }
@@ -76,6 +84,41 @@ export class GitHubStore {
 
   async read(sha) {
     return parseFile(decodeText((await this.request(`/git/blobs/${sha}`)).content));
+  }
+
+  // 다른 기기의 저장과 겹치면(409) 잠시 뒤 다시 한다
+  async retry(task) {
+    for (let attempt = 0; ; attempt++) {
+      try { return await task(); }
+      catch (e) {
+        if (e.status !== 409 || attempt >= 5) throw e;
+        await wait(200 * 2 ** attempt + Math.random() * 200);
+      }
+    }
+  }
+
+  async readPhoto(path) {
+    const file = await this.request(`/contents/${path}?ref=${this.branch}`);
+    return (file.content || (await this.request(`/git/blobs/${file.sha}`)).content).replace(/\s/g, '');
+  }
+
+  uploadPhoto(path, content) {
+    return this.retry(async () => {
+      try { await this.request(`/contents/${path}`, { method: 'PUT', body: { message: '사진', branch: this.branch, content } }); }
+      catch (e) {
+        if (e.status !== 422) throw e;
+        await this.request(`/contents/${path}?ref=${this.branch}`); // 이미 올라가 있으면 성공으로 본다
+      }
+    });
+  }
+
+  removePhoto(path) {
+    return this.retry(async () => {
+      try {
+        const { sha } = await this.request(`/contents/${path}?ref=${this.branch}`);
+        await this.request(`/contents/${path}`, { method: 'DELETE', body: { message: '사진 삭제', branch: this.branch, sha } });
+      } catch (e) { if (e.status !== 404) throw e; }
+    });
   }
 
   async commit(month, ops) {

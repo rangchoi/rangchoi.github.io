@@ -1,8 +1,23 @@
-import { GitHubStore, ApiError, applyOps, monthOf } from './store.js';
-import { createVault, openVault, migrateVault, kvGet, queueCount, queueRemove, wipe } from './vault.js';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf } from './store.js';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js';
 
 const REPO = 'rangchoi/log-data';
 const PAGE = 50;
+const PHOTO_MAX = 1600;
+
+// 종류가 없는 예전 기록은 메모로 본다
+const KINDS = {
+  memo: { label: '메모', hint: '지금 무슨 생각을 하고 있나요? #태그도 붙일 수 있어요' },
+  insight: { label: '인사이트', hint: '새로 알게 된 것, 나중에 다시 보고 싶은 생각을 적어 보세요' },
+  feeling: { label: '감정', hint: '지금 어떤 기분인가요? 왜 그런 것 같나요?' },
+  thanks: { label: '감사', hint: '오늘 고마웠던 일은 무엇인가요?' },
+  morning: { label: '모닝페이지', hint: '오늘의 나에게 해주고 싶은 말이나 다짐을 적어 보세요' },
+  routine: { label: '루틴' },
+  photo: { label: '하루기록', hint: '이날을 한 줄로 남겨 보세요' },
+};
+const MEMOS = ['memo', 'insight', 'feeling', 'thanks'];
+const TABS = ['memo', 'morning', 'routine', 'photo'];
+const kindOf = entry => (KINDS[entry.kind] ? entry.kind : 'memo');
 const TOKEN = /(https?:\/\/[^\s<>"]+)|#([\p{L}\p{N}_]+)/gu;
 
 const $ = id => document.getElementById(id);
@@ -14,6 +29,9 @@ const el = (tag, props = {}, ...children) => {
 
 let session = null; // { vault, store, cache: {월: {sha, entries}}, queue: [{key, op}], edit }
 let filterTag = '';
+let kind = 'memo';
+let picked = null; // 올리려고 고른 사진 { data, size }
+let editingRoutines = false;
 let limit = PAGE;
 
 /* ---------- 화면 전환 ---------- */
@@ -50,14 +68,16 @@ async function enter(vault, token) {
   s.edit = draft?.edit || null;
   session = s;
   $('text').value = draft?.text || '';
-  $('search').value = '';
+  $('search').value = $('filter').value = '';
+  $('date').value = $('date').max = today();
+  setPhoto(null);
   filterTag = '';
   limit = PAGE;
   $('renew').hidden = true;
   show('main');
-  fit($('text'));
-  render(true);
-  $('text').focus();
+  // 메모로 시작하되, 쓰던 글이 있으면 그 종류로 돌아간다
+  setKind(draft?.text && KINDS[draft.kind] ? draft.kind : 'memo');
+  if (!$('text').hidden) $('text').focus();
   sync();
 }
 
@@ -169,8 +189,18 @@ async function syncOnce(s) {
   s.queue = await s.vault.queue();
   const byMonth = Map.groupBy ? Map.groupBy(s.queue, q => q.op.month) : group(s.queue);
   for (const [month, items] of byMonth) {
+    for (const { op } of items) {
+      if (op.type !== 'put' || !op.photo) continue;
+      const data = await s.vault.get(`photo:${op.photo}`);
+      if (data) await s.store.uploadPhoto(op.photo, data);
+    }
     s.cache[month] = await s.store.commit(month, items.map(q => q.op));
     await s.vault.set('cache', s.cache);
+    for (const { op } of items) {
+      if (op.type !== 'del' || !op.photo) continue;
+      await s.store.removePhoto(op.photo);
+      await kvDelete(`photo:${op.photo}`);
+    }
     await queueRemove(items.map(q => q.key));
   }
   s.queue = await s.vault.queue();
@@ -206,25 +236,49 @@ function nowLocal() {
   return new Date(d.getTime() + off * 60000).toISOString().slice(0, 23) + zone;
 }
 
-function entries() {
-  const all = Object.values(session.cache).flatMap(c => c.entries);
-  return applyOps(all, session.queue.map(q => q.op)).reverse();
+const today = () => nowLocal().slice(0, 10);
+
+// 고른 날짜로 남긴다. 지난 날짜면 실제로 쓴 시각을 written에 따로 둔다
+function stamp() {
+  const now = nowLocal(), day = $('date').value || now.slice(0, 10);
+  return day === now.slice(0, 10) ? { created: now } : { created: day + now.slice(10), written: now };
 }
+
+const opsFor = settings => session.queue.map(q => q.op).filter(op => (op.month === 'settings') === settings);
+
+function entries() {
+  const all = Object.entries(session.cache).flatMap(([month, c]) => (month === 'settings' ? [] : c.entries));
+  return applyOps(all, opsFor(false)).reverse();
+}
+
+const routines = () => applyOps(session.cache.settings?.entries || [], opsFor(true)).find(e => e.id === 'routines')?.items || [];
 
 const tagsOf = text => [...new Set([...text.matchAll(TOKEN)].flatMap(m => (m[2] ? [m[2]] : [])))];
 
+let saving = false;
 $('compose').onsubmit = async event => {
   event.preventDefault();
-  const text = $('text').value.trim();
-  if (!text || !session) return;
-  const entry = { id: crypto.randomUUID(), created: nowLocal(), text };
+  const text = $('text').value.trim(), photo = kind === 'photo' ? picked : null;
+  if (!session || kind === 'routine' || saving) return;
+  if (kind === 'photo' && !photo) { status('사진을 먼저 골라 주세요.', true); return; }
+  if (kind !== 'photo' && !text) return;
+  const entry = { id: crypto.randomUUID(), ...stamp(), ...(kind !== 'memo' && { kind }), text };
+  const op = { type: 'put', month: monthOf(entry), entry };
+  saving = true;
   try {
-    await change({ type: 'put', month: monthOf(entry), entry });
+    if (photo) {
+      op.photo = entry.photo = `photos/${entry.created.slice(0, 4)}/${entry.id}.jpg`;
+      entry.size = photo.size;
+      await session.vault.set(`photo:${op.photo}`, photo.data);
+    }
+    await change(op);
   } catch {
-    status('이 기기에 저장하지 못했어요. 글은 입력창에 그대로 있어요.', true);
+    status('이 기기에 저장하지 못했어요. 쓰던 내용은 그대로 있어요.', true);
     return;
-  }
+  } finally { saving = false; }
   if ($('text').value.trim() === text) $('text').value = '';
+  if (picked === photo) setPhoto(null);
+  $('date').value = $('date').max = today();
   fit($('text'));
   saveDraft();
 };
@@ -245,16 +299,129 @@ let draftTimer;
 function saveDraft() {
   clearTimeout(draftTimer);
   if (!session) return Promise.resolve();
-  return session.vault.set('draft', { text: $('text').value, edit: session.edit });
+  return session.vault.set('draft', { text: $('text').value, kind, edit: session.edit });
 }
 function draftSoon() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => saveDraft().catch(() => {}), 400);
 }
 
+/* ---------- 기록 종류 ---------- */
+
+function toggleButtons(box, kinds, active) {
+  box.replaceChildren(...kinds.map(k => {
+    const b = el('button', { type: 'button', textContent: KINDS[k].label, onclick: () => { setKind(k); draftSoon(); } });
+    b.setAttribute('aria-pressed', String(k === active));
+    return b;
+  }));
+}
+
+function setKind(next) {
+  kind = next;
+  const memo = MEMOS.includes(kind);
+  toggleButtons($('tabs'), TABS, memo ? 'memo' : kind);
+  toggleButtons($('memos'), MEMOS, kind);
+  $('memos').hidden = !memo;
+  $('photo-box').hidden = kind !== 'photo';
+  $('routine-box').hidden = kind !== 'routine';
+  $('text').hidden = $('save').hidden = kind === 'routine';
+  $('text').placeholder = KINDS[kind].hint || '';
+  $('text').rows = kind === 'photo' ? 1 : 3;
+  $('text').classList.toggle('one-line', kind === 'photo');
+  editingRoutines = false;
+  fit($('text'));
+  render(true);
+}
+
+function setPhoto(photo) {
+  picked = photo;
+  $('photo').value = '';
+  $('preview').hidden = !photo;
+  if (photo) $('preview').src = `data:image/jpeg;base64,${photo.data}`;
+  else $('preview').removeAttribute('src');
+  $('photo-label').textContent = photo ? '다른 사진 고르기' : '사진 고르기';
+}
+
+// 긴 변을 줄여 JPEG로 다시 만든다. 위치 같은 촬영 정보는 이때 빠진다
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, PHOTO_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = el('canvas', { width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+    return { data: encodeBytes(new Uint8Array(await blob.arrayBuffer())), size: [canvas.width, canvas.height] };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+$('photo').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try { setPhoto(await shrink(file)); status(''); }
+  catch { setPhoto(null); status('이 사진은 열 수 없어요. JPG나 PNG로 바꿔서 골라 주세요.', true); }
+};
+
+$('date').onchange = () => render(true);
+
+/* ---------- 루틴 ---------- */
+
+let drawnRoutines = '';
+function renderRoutines(all) {
+  if (kind !== 'routine') return;
+  const day = $('date').value || today(), list = routines();
+  const entry = all.find(e => e.id === `routine-${day}`);
+  const items = entry && day !== today() ? entry.items : [...new Set([...list, ...(entry?.done || [])])];
+  const editing = editingRoutines || !items.length;
+  $('routine-form').hidden = !editing;
+  $('routine-list').hidden = $('routine-edit').hidden = editing;
+  if (editing) return;
+  const key = JSON.stringify([day, items]);
+  if (key !== drawnRoutines) {
+    drawnRoutines = key;
+    $('routine-list').replaceChildren(...items.map(name => {
+      const box = el('input', { type: 'checkbox', value: name, onchange: () => check(day, name, box.checked, items) });
+      return el('li', {}, el('label', {}, box, el('span', { textContent: name })));
+    }));
+  }
+  for (const box of $('routine-list').querySelectorAll('input')) box.checked = !!entry?.done.includes(box.value);
+}
+
+function check(day, name, done, items) {
+  const created = day + nowLocal().slice(10);
+  change({ type: 'check', month: day.slice(0, 7), id: `routine-${day}`, created, name, done, items })
+    .catch(() => { status('이 기기에 저장하지 못했어요.', true); render(true); });
+}
+
+$('routine-edit').onclick = () => {
+  editingRoutines = true;
+  $('routine-names').value = routines().join('\n');
+  render(true);
+  fit($('routine-names'));
+  $('routine-names').focus();
+};
+
+$('routine-save').onclick = async () => {
+  const items = [...new Set($('routine-names').value.split('\n').map(s => s.trim()).filter(Boolean))];
+  if (!items.length) return;
+  editingRoutines = false;
+  try { await change({ type: 'put', month: 'settings', entry: { id: 'routines', created: nowLocal(), text: '', items } }); }
+  catch { editingRoutines = true; status('이 기기에 저장하지 못했어요.', true); }
+};
+
+$('routine-names').oninput = () => fit($('routine-names'));
+
+/* ---------- 입력창 ---------- */
+
 $('text').oninput = () => { fit($('text')); draftSoon(); };
 $('text').onkeydown = submitOnShortcut;
 $('search').oninput = () => { limit = PAGE; render(true); };
+$('filter').onchange = () => { limit = PAGE; render(true); };
 $('more').onclick = () => { limit += PAGE; render(true); };
 
 /* ---------- 목록 그리기 ---------- */
@@ -283,19 +450,27 @@ function body(text) {
 
 function editor(entry) {
   const area = el('textarea', { value: session.edit.text, ariaLabel: '기록 고치기' });
+  const pick = el('select', { ariaLabel: '기록 종류' }, ...[...MEMOS, 'morning'].map(k => el('option', { value: k, textContent: KINDS[k].label })));
+  const fixed = kindOf(entry) === 'photo';
+  pick.hidden = fixed;
+  pick.value = session.edit.kind || kindOf(entry);
+  pick.onchange = () => { session.edit.kind = pick.value; draftSoon(); };
   const close = () => { session.edit = null; saveDraft().catch(() => {}); render(true); };
   const form = el('form', {
     className: 'editor',
     onsubmit: async event => {
       event.preventDefault();
       const text = area.value.trim();
-      if (!text) return;
+      if (!text && !fixed) return;
+      const next = fixed ? 'photo' : pick.value;
       try {
-        if (text !== entry.text) await change({ type: 'put', month: monthOf(entry), entry: { ...entry, text, updated: nowLocal() } });
+        if (text !== entry.text || next !== kindOf(entry)) {
+          await change({ type: 'put', month: monthOf(entry), entry: { ...entry, kind: next, text, updated: nowLocal() } });
+        }
         close();
       } catch { status('이 기기에 저장하지 못했어요.', true); }
     },
-  }, area, el('div', { className: 'actions' },
+  }, area, el('div', { className: 'actions' }, pick,
     el('button', { type: 'button', textContent: '취소', onclick: close }),
     el('button', { type: 'submit', className: 'primary', textContent: '저장' })));
   area.oninput = () => { session.edit.text = area.value; fit(area); draftSoon(); };
@@ -303,14 +478,61 @@ function editor(entry) {
   return form;
 }
 
+/* 사진은 화면에 가까워질 때 불러오고, 한 번 받은 것은 이 기기에 둔다 */
+const loaded = new Map();
+const watcher = new IntersectionObserver(seen => {
+  for (const { target, isIntersecting } of seen) {
+    if (!isIntersecting) continue;
+    watcher.unobserve(target);
+    loadPhoto(target);
+  }
+}, { rootMargin: '600px' });
+
+async function loadPhoto(img) {
+  const s = session, path = img.dataset.path;
+  try {
+    let data = await s.vault.get(`photo:${path}`);
+    if (!data) {
+      data = await s.store.readPhoto(path);
+      s.vault.set(`photo:${path}`, data).catch(() => {});
+    }
+    loaded.set(path, `data:image/jpeg;base64,${data}`);
+    img.src = loaded.get(path);
+  } catch { img.alt = '사진을 불러오지 못했어요.'; }
+}
+
+function photo(entry) {
+  const img = el('img', { className: 'photo', alt: entry.text || '사진', width: entry.size?.[0] || 4, height: entry.size?.[1] || 3 });
+  img.dataset.path = entry.photo;
+  if (loaded.has(entry.photo)) img.src = loaded.get(entry.photo);
+  else watcher.observe(img);
+  return img;
+}
+
+function routineBody(entry) {
+  return el('div', { className: 'text' },
+    el('p', { textContent: `${entry.items.length}개 중 ${entry.done.length}개 했어요` }),
+    el('p', { className: 'muted', textContent: entry.items.filter(n => entry.done.includes(n)).join(', ') }));
+}
+
 function item(entry, waiting) {
+  const k = kindOf(entry);
   const li = el('li');
   if (session.edit?.id === entry.id) { li.append(editor(entry)); return li; }
   const meta = el('div', { className: 'meta' },
-    el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
+    el('span', { className: 'kind', textContent: KINDS[k].label }));
+  // 루틴과 지난 날짜로 남긴 기록은 시각이 의미가 없다
+  if (k !== 'routine' && !entry.written) meta.append(el('time', { dateTime: entry.created, textContent: entry.created.slice(11, 16) }));
+  meta.append(el('span', { className: 'gap' }));
   if (waiting) meta.append(el('span', { textContent: '저장 대기' }));
   meta.append(
     el('button', { type: 'button', textContent: '수정', onclick: () => {
+      if (k === 'routine') {
+        $('date').value = entry.created.slice(0, 10);
+        setKind('routine');
+        scrollTo({ top: 0 });
+        return;
+      }
       session.edit = { id: entry.id, text: entry.text };
       render(true);
       const area = document.querySelector('.editor textarea');
@@ -319,19 +541,25 @@ function item(entry, waiting) {
     } }),
     el('button', { type: 'button', textContent: '삭제', onclick: () => {
       if (confirm('이 기록을 지울까요?')) {
-        change({ type: 'del', month: monthOf(entry), id: entry.id }).catch(() => status('지우지 못했어요.', true));
+        change({ type: 'del', month: monthOf(entry), id: entry.id, ...(entry.photo && { photo: entry.photo }) }).catch(() => status('지우지 못했어요.', true));
       }
     } }));
-  li.append(meta, body(entry.text));
+  li.append(meta);
+  if (k === 'routine') li.append(routineBody(entry));
+  else {
+    if (entry.photo) li.append(photo(entry));
+    if (entry.text) li.append(body(entry.text));
+  }
   return li;
 }
 
 function render(force = false) {
   if (!session) return;
+  const all = entries();
+  renderRoutines(all);
   // 고치는 중에 동기화가 끝나도 입력창을 새로 그리지 않는다
   if (!force && document.querySelector('.editor')) return;
 
-  const all = entries();
   if (session.edit && !all.some(e => e.id === session.edit.id)) session.edit = null;
 
   const counts = new Map();
@@ -347,11 +575,11 @@ function render(force = false) {
 
   const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
   const found = all.filter(e => {
-    const text = e.text.toLowerCase();
-    return (!filterTag || tagsOf(e.text).includes(filterTag)) && words.every(w => text.includes(w));
+    const text = [e.text, ...(e.done || [])].join(' ').toLowerCase();
+    return (!$('filter').value || kindOf(e) === $('filter').value) && (!filterTag || tagsOf(e.text).includes(filterTag)) && words.every(w => text.includes(w));
   });
 
-  const waiting = new Set(session.queue.filter(q => q.op.type === 'put').map(q => q.op.entry.id));
+  const waiting = new Set(session.queue.map(q => q.op.entry?.id || q.op.id));
   const days = new Map();
   for (const e of found.slice(0, limit)) {
     const day = e.created.slice(0, 10);
@@ -375,6 +603,8 @@ document.addEventListener('visibilitychange', () => {
   else sync();
 });
 window.addEventListener('online', sync);
+
+$('filter').append(...[...MEMOS, 'morning', 'routine', 'photo'].map(k => el('option', { value: k, textContent: KINDS[k].label })));
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();

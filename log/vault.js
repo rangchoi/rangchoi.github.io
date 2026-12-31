@@ -24,6 +24,7 @@ async function run(stores, mode, fn) {
 
 export const kvGet = key => run('kv', 'readonly', tx => tx.objectStore('kv').get(key));
 const kvSet = (key, value) => run('kv', 'readwrite', tx => tx.objectStore('kv').put(value, key));
+export const kvDelete = key => run('kv', 'readwrite', tx => { tx.objectStore('kv').delete(key); });
 export const queueCount = () => run('queue', 'readonly', tx => tx.objectStore('queue').count());
 export const queueRemove = keys => run('queue', 'readwrite', tx => { for (const k of keys) tx.objectStore('queue').delete(k); });
 export const wipe = () => run(['kv', 'queue'], 'readwrite', tx => { tx.objectStore('kv').clear(); tx.objectStore('queue').clear(); });

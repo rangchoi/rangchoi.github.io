@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <title>기록</title>
@@ -50,10 +50,27 @@
 
     <main id="main" hidden>
       <form id="compose">
-        <textarea id="text" rows="3" aria-label="새 기록" placeholder="지금 무슨 생각을 하고 있나요? #태그도 붙일 수 있어요"></textarea>
+        <div id="tabs" role="group" aria-label="기록 종류"></div>
+        <div id="memos" class="chips" role="group" aria-label="메모 종류"></div>
+        <div id="photo-box" hidden>
+          <img id="preview" alt="고른 사진" hidden>
+          <input id="photo" class="sr-only" type="file" accept="image/*">
+          <label id="photo-label" for="photo">사진 고르기</label>
+        </div>
+        <textarea id="text" rows="3" aria-label="새 기록"></textarea>
+        <div id="routine-box" hidden>
+          <ul id="routine-list"></ul>
+          <button type="button" id="routine-edit" class="quiet">루틴 목록 고치기</button>
+          <div id="routine-form" hidden>
+            <label for="routine-names">매일 하고 싶은 루틴을 한 줄에 하나씩 적어 주세요.</label>
+            <textarea id="routine-names" placeholder="물 마시기&#10;스트레칭&#10;책 10쪽 읽기"></textarea>
+            <div class="actions"><button type="button" id="routine-save" class="primary">목록 저장</button></div>
+          </div>
+        </div>
         <div class="actions">
+          <input id="date" type="date" aria-label="기록할 날짜">
           <span id="status" role="status"></span>
-          <button type="submit" class="primary">남기기</button>
+          <button type="submit" id="save" class="primary">남기기</button>
         </div>
       </form>
       <form id="renew" class="stack" hidden>
@@ -62,8 +79,11 @@
         <button class="primary">토큰 바꾸기</button>
         <p id="renew-msg" class="msg" role="status"></p>
       </form>
-      <input id="search" type="search" aria-label="기록 검색" placeholder="검색" autocomplete="off">
-      <div id="tags" role="group" aria-label="태그로 거르기"></div>
+      <div id="find">
+        <input id="search" type="search" aria-label="기록 검색" placeholder="검색" autocomplete="off">
+        <select id="filter" aria-label="종류로 거르기"><option value="">모든 기록</option></select>
+      </div>
+      <div id="tags" class="chips" role="group" aria-label="태그로 거르기"></div>
       <div id="list"></div>
       <p id="empty" class="muted" hidden></p>
       <button type="button" id="more" class="quiet" hidden>더 보기</button>
