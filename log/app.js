@@ -1,6 +1,6 @@
-import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=43';
-import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=43';
-import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=43';
+import { GitHubStore, ApiError, applyOps, encodeBytes, monthOf, scoreOf } from './store.js?v=44';
+import { ARROWS, Blog, BLOG, SITE, arrows, pageHtml, photosIn } from './blog.js?v=44';
+import { createVault, openVault, migrateVault, kvGet, kvDelete, queueCount, queueRemove, wipe } from './vault.js?v=44';
 
 // 아이폰은 글씨가 16px보다 작은 입력칸을 누르면 화면을 확대한다. 그것만 막고, 손가락으로 확대하는 것은 그대로 된다
 if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
@@ -39,16 +39,10 @@ const tabOf = k => (MEMOS.includes(k) ? 'memo' : k);
 // 없앤 모닝페이지(morning)로 쓴 글은 다짐으로 본다
 const known = k => (k === 'morning' ? 'resolve' : KINDS[k] ? k : 'memo');
 const kindOf = entry => known(entry.kind);
-// 메모는 종류를 여러 개 가질 수 있다. 하나뿐이면 kinds 없이 kind만 둔다
+// 메모는 종류를 하나만 고른다. 예전에 여러 개 고른 메모는 kinds에 그대로 남아 있다
 const kindsOf = entry => (entry.kinds ? [...new Set(entry.kinds.map(known))] : [kindOf(entry)]);
 const kindFields = list => ({ kind: list[0], kinds: list.length > 1 ? list : undefined });
 
-// 기타는 아무것도 고르지 않은 상태라 다른 종류와 함께 고르지 않는다
-function toggled(list, k) {
-  const next = list.includes(k) ? list.filter(x => x !== k) : [...list, k];
-  const real = MEMOS.filter(x => x !== 'memo' && next.includes(x));
-  return k === 'memo' || !real.length ? ['memo'] : real;
-}
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -58,7 +52,7 @@ const el = (tag, props = {}, ...children) => {
 };
 
 let session = null; // { vault, store, cache: {월: {sha, entries}}, queue: [{key, op}], edit }
-let kind = 'memo'; // 지금 탭의 종류. 메모 탭에서는 picks의 첫 번째
+let kind = 'memo'; // 지금 탭의 종류. 메모 탭에서는 고른 종류(picks)
 let picks = ['memo'];
 let filters = []; // 모아 볼 메모 종류. 비어 있으면 모두
 let inArchive = false; // 메모 탭에서 아카이브를 보고 있는지
@@ -120,7 +114,7 @@ async function enter(vault, token) {
   openNote = draft?.note ? { day: today(), ...draft.note } : null;
   control = draft?.control || { area: 'life' };
   post = draft?.post || null;
-  picks = draft?.picks || [tabOf(last) === 'memo' ? last : 'memo'];
+  picks = draft?.picks?.slice(0, 1) || [tabOf(last) === 'memo' ? last : 'memo'];
   kind = texts[tabOf(last)] && tabOf(last) !== 'memo' ? last : picks[0];
   if (last === 'control' && FIELDS.some(([f]) => control[f]?.trim())) kind = 'control';
   if (last === 'post' && post) kind = 'post';
@@ -536,7 +530,7 @@ function setKind(next) {
   kind = next;
   const memo = MEMOS.includes(kind);
   toggleButtons($('tabs'), TABS, [tabOf(kind)], k => { setKind(k === 'memo' ? picks[0] : k); draftSoon(); });
-  toggleButtons($('memos'), MEMOS, picks, k => { picks = toggled(picks, k); setKind(picks[0]); draftSoon(); });
+  toggleButtons($('memos'), MEMOS, picks, k => { picks = [k]; setKind(k); draftSoon(); });
   $('memos').hidden = $('filter').hidden = !memo;
   $('photo-box').hidden = kind !== 'photo';
   $('routine-box').hidden = kind !== 'routine';
@@ -1285,7 +1279,7 @@ function editor(entry) {
   const before = kindsOf(entry);
   const pick = el('div', { className: 'chips memos', role: 'group', ariaLabel: '메모 종류', hidden: fixed });
   const chosen = () => session.edit.kinds || before;
-  const draw = () => toggleButtons(pick, MEMOS, chosen(), k => { session.edit.kinds = toggled(chosen(), k); draw(); draftSoon(); });
+  const draw = () => toggleButtons(pick, MEMOS, chosen(), k => { session.edit.kinds = [k]; draw(); draftSoon(); });
   if (!fixed) draw();
   const close = () => { session.edit = null; saveDraft().catch(() => {}); render(true); };
   const form = el('form', {
